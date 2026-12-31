@@ -497,6 +497,24 @@ window.generateAddHostToken = async function () {
   }
 };
 
+window.closeHelpMenu = function () {
+  const helpBtn = document.getElementById('btn-help-menu');
+  const helpMenu = document.getElementById('help-dropdown');
+  if (helpMenu) helpMenu.classList.remove('open');
+  if (helpBtn) helpBtn.setAttribute('aria-expanded', 'false');
+};
+
+window.openAboutModal = function () {
+  window.closeHelpMenu();
+  const modal = document.getElementById('about-modal');
+  if (modal) modal.style.display = 'flex';
+};
+
+window.closeAboutModal = function () {
+  const modal = document.getElementById('about-modal');
+  if (modal) modal.style.display = 'none';
+};
+
 window.openAddHostModal = async function () {
   const modal = document.getElementById('add-host-modal');
   if (!modal) return;
@@ -1062,6 +1080,31 @@ function bindEvents() {
     Promise.resolve(loadCurrentView()).finally(() => { forceFreshNext = false; });
     fetchActivities();
     showToast('Refreshed live telemetry');
+  });
+  const helpBtn = document.getElementById('btn-help-menu');
+  const helpMenu = document.getElementById('help-dropdown');
+  if (helpBtn && helpMenu) {
+    helpBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const open = helpMenu.classList.toggle('open');
+      helpBtn.setAttribute('aria-expanded', String(open));
+    });
+    document.addEventListener('click', (e) => {
+      const wrap = document.getElementById('help-menu-wrap');
+      if (wrap && !wrap.contains(e.target)) window.closeHelpMenu();
+    });
+  }
+  const aboutModal = document.getElementById('about-modal');
+  if (aboutModal) {
+    aboutModal.addEventListener('click', (e) => {
+      if (e.target.id === 'about-modal') window.closeAboutModal();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      window.closeHelpMenu();
+      window.closeAboutModal();
+    }
   });
   document.getElementById('drawer-close').addEventListener('click', () => document.getElementById('ep-drawer-backdrop').classList.remove('open'));
   document.getElementById('ep-drawer-backdrop').addEventListener('click', (e) => {
@@ -1676,6 +1719,7 @@ function initCommandPalette() {
     { label: 'Action: Scrape Live CISA KEV / OSV / Abuse.ch CVEs', hint: 'RUN', run: () => { switchView('ai_teams'); setTimeout(() => document.getElementById('btn-run-team2')?.click(), 80); } },
     { label: 'Action: Test EICAR Antivirus Detection', hint: 'RUN', run: () => { switchView('threats'); setTimeout(() => document.getElementById('btn-test-eicar')?.click(), 80); } },
     { label: 'Action: Toggle Live Work Console', hint: 'UI', run: () => setWorkDockOpen(document.getElementById('work-dock').classList.contains('collapsed')) },
+    { label: 'Help: About ERTech AegisShield (Version & Date)', hint: 'ABOUT', run: () => openAboutModal() },
     { label: 'Open Complete User Guide & Wiki (/wiki)', hint: 'DOCS', run: () => window.open('/wiki', '_blank') },
     { label: 'Open GitHub Releases & All-OS Installers', hint: 'EXT', run: () => window.open('https://github.com/digdast/ertech-aegisshield/releases', '_blank') },
   ];

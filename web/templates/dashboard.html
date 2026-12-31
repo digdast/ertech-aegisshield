@@ -84,9 +84,27 @@
           <button type="button" class="btn btn-sm" id="btn-cmd-open" data-tip="Open the instant Command Palette (shortcut: Ctrl+K or /) to jump to any tab or run any security action in 1 second.">
             <span>&#128269; Jump</span> <span class="kbd">Ctrl+K</span>
           </button>
-          <a class="btn btn-sm" href="/wiki" target="_blank" data-tip="Open the complete 14-chapter searchable User Guide, Setup Manual, Pi-hole Guide, and API Wiki.">
+          <a class="btn btn-sm" href="/wiki" target="_blank" data-tip="Open the complete 15-chapter searchable User Guide, Setup Manual, Pi-hole Guide, and API Wiki.">
             &#128214; Wiki
           </a>
+          <div class="help-menu-wrap" id="help-menu-wrap">
+            <button type="button" class="btn btn-sm" id="btn-help-menu" aria-haspopup="true" aria-expanded="false" data-tip="Help, documentation, keyboard shortcuts, and About version &amp; release date.">
+              &#10067; Help &#9662;
+            </button>
+            <div class="help-dropdown" id="help-dropdown" role="menu">
+              <a class="help-menu-item" href="/wiki" target="_blank" role="menuitem"><span>&#128214; Complete Wiki &amp; Manual</span><span class="kbd">DOCS</span></a>
+              <a class="help-menu-item" href="/api/docs" target="_blank" role="menuitem"><span>&#9881;&#65039; OpenAPI Reference</span><span class="kbd">API</span></a>
+              <a class="help-menu-item" href="{{ github_releases_url }}" target="_blank" role="menuitem"><span>&#128230; GitHub Releases</span><span class="kbd">EXT</span></a>
+              <button type="button" class="help-menu-item" role="menuitem" onclick="closeHelpMenu(); document.getElementById('btn-cmd-open')?.click();"><span>&#128269; Command Palette</span><span class="kbd">Ctrl+K</span></button>
+              <div class="help-menu-sep"></div>
+              <button type="button" class="help-menu-item" role="menuitem" onclick="openAboutModal()"><span>&#8505;&#65039; About ERTech AegisShield</span><span class="badge badge-ok" style="font-size:0.65rem;">v{{ version }}</span></button>
+              <div class="help-about-card">
+                <div><strong>{{ app_name }}</strong></div>
+                <div>Version: <strong class="mono" style="color:#86efac;">v{{ version }}</strong></div>
+                <div>Release Date: <strong class="mono">{{ release_date }}</strong></div>
+              </div>
+            </div>
+          </div>
           <button type="button" class="activity-pill" id="activity-pill" data-tip="Shows live running background scans, AI audits, CVE scrapes, DNS syncs, and progress logs. Click to toggle the Live Work Console.">
             <span class="activity-dot" id="activity-dot"></span>
             <span id="activity-pill-text">Activity Log</span>
@@ -765,6 +783,28 @@
           <button type="button" class="btn btn-sm" onclick="copyCodeText('ah-uninstall-cmd', this)">Copy Uninstall</button>
         </div>
         <div class="code-block" id="ah-uninstall-cmd" style="color:#fca5a5;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- About Modal -->
+  <div id="about-modal" class="auth-overlay" style="display:none;">
+    <div class="glass auth-card" style="max-width:440px; width:92%; text-align:center;">
+      <div style="display:flex; justify-content:flex-end; margin-bottom:-8px;">
+        <button type="button" class="btn btn-sm" onclick="closeAboutModal()" aria-label="Close About dialog">&times;</button>
+      </div>
+      <img src="/static/ertechlab-logo.svg" alt="ERTechLab" height="38" style="margin-bottom:10px;" />
+      <h3 style="font-size:1.25rem; margin-bottom:4px;">{{ app_name }}</h3>
+      <p style="font-size:0.82rem; color:var(--muted); margin-bottom:16px;">Unified Endpoint AV/EDR, MDM, 7-Layer Anti-Ransomware, Web &amp; DNS Shield, IDS &amp; Cross-VLAN Fabric</p>
+      <div class="help-about-card" style="text-align:left; font-size:0.85rem; margin-bottom:16px;">
+        <div style="display:flex; justify-content:space-between; padding:4px 0;"><span>Version</span><strong class="mono" style="color:#86efac;">v{{ version }}</strong></div>
+        <div style="display:flex; justify-content:space-between; padding:4px 0; border-top:1px solid var(--border);"><span>Release Date</span><strong class="mono">{{ release_date }}</strong></div>
+        <div style="display:flex; justify-content:space-between; padding:4px 0; border-top:1px solid var(--border);"><span>License</span><strong>MIT License</strong></div>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:8px;">
+        <a class="btn btn-sm btn-primary" href="/wiki" target="_blank">Complete Wiki</a>
+        <a class="btn btn-sm btn-cyan" href="{{ github_releases_url }}" target="_blank">GitHub Releases</a>
+        <a class="btn btn-sm" href="{{ github_repo_url }}" target="_blank">Source Code</a>
       </div>
     </div>
   </div>

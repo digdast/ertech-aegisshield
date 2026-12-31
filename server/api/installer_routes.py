@@ -85,6 +85,7 @@ async def installer_manifest(request: Request) -> dict[str, Any]:
     return {
         "name": config.APP_NAME,
         "version": config.APP_VERSION,
+        "release_date": config.APP_RELEASE_DATE,
         "mode": config.AEGIS_MODE,
         "bundle_url": f"{base_url}/api/installers/bundle.zip",
         "bundle_sha256": bundle_sha256,

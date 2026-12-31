@@ -196,9 +196,17 @@ def test_uninstallers_manifest_release_builder_and_website_hub(tmp_path):
         assert "15. Building From Source" in wiki
         assert config.GITHUB_REPO_URL in wiki
 
+        health = client.get("/healthz").json()
+        assert health["version"] == config.APP_VERSION
+        assert health["release_date"] == config.APP_RELEASE_DATE
+
         dash = client.get("/dashboard").text
         assert "add-host-modal" in dash
         assert "Add Host / Workstation" in dash
+        assert "help-dropdown" in dash
+        assert "about-modal" in dash
+        assert f"v{config.APP_VERSION}" in dash
+        assert config.APP_RELEASE_DATE in dash
         assert config.GITHUB_RELEASES_URL in dash
 
     summary = build_release("https://security.ertechlab.com", out_dir=tmp_path / "rel")

@@ -122,7 +122,12 @@ async def security_headers_middleware(request: Request, call_next):
 
 @app.get("/healthz")
 async def healthz() -> dict[str, Any]:
-    return {"status": "ok", "app": config.APP_NAME, "version": config.APP_VERSION}
+    return {
+        "status": "ok",
+        "app": config.APP_NAME,
+        "version": config.APP_VERSION,
+        "release_date": config.APP_RELEASE_DATE,
+    }
 
 
 @app.get("/ads.txt", response_class=PlainTextResponse)
@@ -143,6 +148,7 @@ async def landing_page(request: Request) -> HTMLResponse:
         context={
             "app_name": config.APP_NAME,
             "version": config.APP_VERSION,
+            "release_date": config.APP_RELEASE_DATE,
             "mode": config.AEGIS_MODE,
             "plans": config.PLAN_TIERS,
             "adsense_client": config.ADSENSE_CLIENT,
@@ -160,6 +166,7 @@ async def dashboard_page(request: Request) -> HTMLResponse:
         context={
             "app_name": config.APP_NAME,
             "version": config.APP_VERSION,
+            "release_date": config.APP_RELEASE_DATE,
             "github_repo_url": config.GITHUB_REPO_URL,
             "github_releases_url": config.GITHUB_RELEASES_URL,
         },
@@ -174,6 +181,7 @@ async def wiki_page(request: Request) -> HTMLResponse:
         context={
             "app_name": config.APP_NAME,
             "version": config.APP_VERSION,
+            "release_date": config.APP_RELEASE_DATE,
             "adsense_client": config.ADSENSE_CLIENT,
             "github_repo_url": config.GITHUB_REPO_URL,
             "github_releases_url": config.GITHUB_RELEASES_URL,
