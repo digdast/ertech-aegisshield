@@ -417,6 +417,8 @@ async function loadOverview() {
     <span class="badge ${eng.suricata_eve_configured ? 'badge-ok' : 'badge-info'}">Suricata EVE: ${eng.suricata_eve_configured ? 'Tailing' : 'API Ready'}</span>
     <span class="badge badge-ok">Zero-Popup Agent</span>
   `;
+  loadHardeningStrip();
+  loadOverviewRecommendations();
 
   const k = data.kpis;
   const cards = [
@@ -1249,8 +1251,86 @@ async function loadSettings() {
       `<div class="feed-item"><span><strong>${esc(w.name)}</strong><br/><span class="mono" style="font-size:0.72rem;color:var(--dim);">${esc(w.url)}</span></span><button class="btn btn-sm btn-danger" onclick="delWebhook('${esc(w.id)}')">Delete</button></div>`
     ).join('') : '<div class="feed-item" style="color:var(--muted);">No webhooks configured yet.</div>';
   } catch {}
-  loadOverviewRecommendations();
+  loadEmailAlertsSettings();
 }
+
+async function loadHardeningStrip() {
+  const el = document.getElementById('hardening-badges');
+  if (!el) return;
+  try {
+    const h = await api('/api/hardening/status');
+    el.innerHTML = `
+      <span class="badge badge-ok">Hardening ${esc(h.score)}/100</span>
+      <span class="badge badge-ok">L7 WAF + Brute-Force Lockout</span>
+      <span class="badge ${h.email_active ? 'badge-ok' : 'badge-warn'}">Email Alerts: ${esc(h.email_recipient)}</span>
+    `;
+  } catch {}
+}
+
+async function loadEmailAlertsSettings() {
+  const badge = document.getElementById('email-alert-badge');
+  const histEl = document.getElementById('email-history-list');
+  const chkEl = document.getElementById('hardening-checklist');
+  try {
+    const [{ config: c }, { history }, hs] = await Promise.all([
+      api('/api/alerts/email/config'),
+      api('/api/alerts/email/history'),
+      api('/api/hardening/status'),
+    ]);
+    const configured = c.relay_configured || c.smtp_configured;
+    if (badge) {
+      badge.className = `badge badge-${c.enabled && configured ? 'ok' : 'warn'}`;
+      badge.textContent = c.enabled && configured ? `Active (${c.provider})` : (configured ? 'Disabled' : 'Not Configured');
+    }
+    if (document.getElementById('ea-recipient')) document.getElementById('ea-recipient').value = c.recipient_email || 'efrain.acetech@gmail.com';
+    if (document.getElementById('ea-min-sev')) document.getElementById('ea-min-sev').value = c.min_severity || 'high';
+    if (document.getElementById('ea-provider')) document.getElementById('ea-provider').value = c.provider || 'cloudflare_relay';
+    if (document.getElementById('ea-enabled')) document.getElementById('ea-enabled').checked = Boolean(c.enabled);
+    if (document.getElementById('ea-cooldown')) document.getElementById('ea-cooldown').value = c.cooldown_sec ?? 120;
+
+    if (histEl) {
+      histEl.innerHTML = (history || []).length ? history.map(h =>
+        `<div class="feed-item"><span><strong class="mono">${esc(h.severity)}</strong> ${esc(h.subject)}<div style="font-size:0.7rem;color:var(--dim);">${esc(h.recipient)} · ${esc(fmtDate(h.created_at))}</div></span><span class="badge badge-${h.status === 'sent' ? 'ok' : 'critical'}">${esc(h.status)}</span></div>`
+      ).join('') : '<div class="feed-item" style="color:var(--muted);">No alert emails sent yet. Click Send Test Alert Email to verify delivery!</div>';
+    }
+    if (chkEl) {
+      chkEl.innerHTML = (hs.checks || []).map(ch =>
+        `<div class="feed-item"><span><strong>${esc(ch.name)}</strong><div style="font-size:0.71rem;color:var(--muted);">${esc(ch.detail)}</div></span><span class="badge badge-${ch.active ? 'ok' : 'warn'}">${ch.active ? 'ON' : 'ACTION'}</span></div>`
+      ).join('');
+    }
+  } catch {}
+
+  const form = document.getElementById('email-alerts-form');
+  if (form && !form.dataset.bound) {
+    form.dataset.bound = '1';
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      try {
+        await api('/api/alerts/email/config', {
+          method: 'PUT',
+          body: JSON.stringify({
+            enabled: document.getElementById('ea-enabled').checked,
+            recipient_email: document.getElementById('ea-recipient').value.trim(),
+            min_severity: document.getElementById('ea-min-sev').value,
+            provider: document.getElementById('ea-provider').value,
+            cooldown_sec: Number(document.getElementById('ea-cooldown').value) || 120,
+          }),
+        });
+        showToast('Saved email alert settings');
+        loadEmailAlertsSettings();
+      } catch (err) { showToast(err.message, true); }
+    });
+  }
+}
+
+window.sendTestEmailAlert = async function () {
+  try {
+    showToast('Sending live test alert email...');
+    const res = await api('/api/alerts/email/test', { method: 'POST' });
+    showToast(`Test alert sent to ${res.recipient}!`);
+    loadEmailAlertsSettings();
+  } catch (err) { showToast(err.message, true); }
+};
 
 async function loadOverviewRecommendations() {
   const el = document.getElementById('overview-recs');

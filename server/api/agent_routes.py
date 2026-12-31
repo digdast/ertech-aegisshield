@@ -352,6 +352,20 @@ async def report_threat(
     ws_manager.publish_sync(org_id, "threat_detected", payload)
     if body.severity in ("critical", "high"):
         background_tasks.add_task(dispatch_org_webhooks, org_id, "threat_detected", payload)
+        try:
+            from server.notifications.email_alerts import send_security_alert_async
+
+            send_security_alert_async(
+                org_id,
+                severity=body.severity,
+                category=f"threat:{body.category}",
+                title=body.title[:140],
+                details={"Engine": body.engine, "File": body.file_path, "Process": body.process_name, "Status": body.status, "Playbooks": ", ".join(pb_actions)},
+                hostname=agent["hostname"],
+                src_ip=agent.get("ip_address") or "",
+            )
+        except Exception:
+            pass
     return payload
 
 

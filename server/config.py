@@ -7,6 +7,23 @@ import secrets
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Lightweight stdlib .env loader (never overrides explicit process environment variables)
+_dotenv_path = BASE_DIR / ".env"
+if _dotenv_path.exists():
+    try:
+        for _line in _dotenv_path.read_text(encoding="utf-8").splitlines():
+            _s = _line.strip()
+            if not _s or _s.startswith("#") or "=" not in _s:
+                continue
+            _k, _v = _s.split("=", 1)
+            _k = _k.strip()
+            _v = _v.strip().strip('"').strip("'")
+            if _k and _k not in os.environ:
+                os.environ[_k] = _v
+    except Exception:
+        pass
+
 DATA_DIR = Path(os.getenv("AEGIS_DATA_DIR", str(BASE_DIR / "data")))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -22,9 +39,22 @@ INSTALLERS_DIR = BASE_DIR / "installers"
 PACKAGES_DIR = BASE_DIR / "dist" / "packages"
 
 APP_NAME = "ERTech AegisShield"
-APP_VERSION = "3.6.0"
+APP_VERSION = "3.7.0"
 APP_RELEASE_DATE = os.getenv("AEGIS_RELEASE_DATE", "2026-12-31")
 ENDPOINT_OFFLINE_SEC = int(os.getenv("AEGIS_ENDPOINT_OFFLINE_SEC", "90"))
+HIDE_DOCS = os.getenv("AEGIS_HIDE_DOCS", "false").lower() in ("1", "true", "yes")
+BRUTE_FORCE_MAX_FAILS = int(os.getenv("AEGIS_BRUTE_FORCE_MAX_FAILS", "5"))
+BRUTE_FORCE_LOCKOUT_SEC = int(os.getenv("AEGIS_BRUTE_FORCE_LOCKOUT_SEC", "900"))
+
+# Critical Email Alerting (Cloudflare Worker Email Relay + optional direct SMTP)
+ALERT_EMAIL_DEFAULT = os.getenv("AEGIS_ALERT_EMAIL", "efrain.acetech@gmail.com")
+EMAIL_RELAY_URL = os.getenv("AEGIS_EMAIL_RELAY_URL", "").rstrip("/")
+EMAIL_RELAY_KEY = os.getenv("AEGIS_EMAIL_RELAY_KEY", "")
+SMTP_HOST = os.getenv("AEGIS_SMTP_HOST", "")
+SMTP_PORT = int(os.getenv("AEGIS_SMTP_PORT", "587"))
+SMTP_USER = os.getenv("AEGIS_SMTP_USER", "")
+SMTP_PASSWORD = os.getenv("AEGIS_SMTP_PASSWORD", "")
+SMTP_FROM = os.getenv("AEGIS_SMTP_FROM", "alerts@ertechlab.com")
 GITHUB_REPO = os.getenv("AEGIS_GITHUB_REPO", "digdast/ertech-aegisshield")
 GITHUB_REPO_URL = f"https://github.com/{GITHUB_REPO}"
 GITHUB_RELEASES_URL = f"{GITHUB_REPO_URL}/releases"

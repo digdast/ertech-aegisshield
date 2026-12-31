@@ -2,6 +2,13 @@
 
 All notable changes to **ERTech AegisShield** follow Semantic Versioning.
 
+## [3.7.0] - 2026-12-31
+### Security & Added
+- **Multi-Layer Cloudflare Edge & WAF Hardening:** Enabled TLS 1.2+ minimum, HSTS (1 yr + subdomains + nosniff), Always-Use-HTTPS, Bot Fight Mode, upgraded `drumnrace.com` Flexible→Full SSL, `ertechhome.com` security level to High, and deployed custom WAF rules blocking sensitive probes (`/.env`, `/.git`, `/wp-login.php`, `/phpmyadmin`), SQLi/XSS/Log4Shell URIs, and recon scanners (`sqlmap`, `nikto`, `nmap`, `nuclei`, etc.) across all 4 domains.
+- **App-Layer L7 WAF & Brute-Force Lockout:** Added `CF-Connecting-IP` resolution, active `blocked_ips` middleware (protects split-DNS LAN traffic too), L7 anti-scanner probe blocking, 5-attempt login lockout + auto-IP ban (`BruteForceGuard`), HSTS/COOP/CORP headers, and production OpenAPI hiding (`AEGIS_HIDE_DOCS=true`).
+- **Critical Email Alerting (`efrain.acetech@gmail.com`):** Deployed authenticated Cloudflare Worker Email Relay (`aegis-alert-mailer`) + SMTP STARTTLS/SSL engine (`server/notifications/email_alerts.py`), `/api/alerts/email/*` + `/api/hardening/status`, live dashboard Settings panel & Overview Hardening strip, and automatic non-blocking alerts on brute-force lockouts, critical/high IDS events, endpoint threats, and emergency ransomware isolation.
+- **LXC 9003 Host Lockdown:** Applied key-only SSH hardening (`99-aegis-hardening.conf`) and persistent `nftables` default-drop inbound firewall restricting management ports to RFC1918/LAN.
+
 ## [3.6.0] - 2026-12-31
 ### Added
 - **Autonomous Remediation Agent (`FixForge-Remediation`, AI Team 3):** Continuously audits endpoints, threats, IDS alerts, and CVEs, recommends prioritized OS-specific fixes, generates SHA-256 verified remediation scripts (`.ps1` / `.sh`), dispatches auto-safe fixes, and verifies closure (`status='fixed'`, `verified_at`).

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -15,11 +16,33 @@ from fastapi.templating import Jinja2Templates
 
 from server import config
 from server.ai_teams.scheduler import ai_scheduler_loop
-from server.api import agent_routes, ai_routes, assistant_routes, auth_routes, installer_routes, intune_routes, logs_routes, ransomware_routes, relay_routes, remediation_routes, saas_routes, soc_routes, webshield_routes
-from server.auth import authenticate_websocket
-from server.database import db_conn, init_db
+from server.api import agent_routes, ai_routes, alerts_routes, assistant_routes, auth_routes, installer_routes, intune_routes, logs_routes, ransomware_routes, relay_routes, remediation_routes, saas_routes, soc_routes, webshield_routes
+from server.auth import authenticate_websocket, client_ip
+from server.database import db_conn, init_db, write_system_log
 from server.scanners.ids_engine import ids_engine
 from server.ws_manager import ws_manager
+
+_blocked_ip_cache: dict[str, Any] = {"ts": 0.0, "ips": set()}
+_WAF_PROBE_SUBSTRINGS = (
+    "/.env", "/.git/", "/wp-login.php", "/wp-admin", "/xmlrpc.php",
+    "/phpmyadmin", "/etc/passwd", "../", "%2e%2e/", "${jndi:", "%24%7bjndi:",
+    "/boaform", "/hnap1", "/vendor/phpunit", "/actuator", "/cgi-bin/",
+)
+_WAF_UA_SUBSTRINGS = ("sqlmap", "nikto", "masscan", "zgrab", "nuclei", "gobuster", "dirbuster", "wfuzz", "acunetix", "wpscan")
+_SAFE_LOOPBACK = frozenset({"127.0.0.1", "::1", "testclient", "unknown", ""})
+
+
+def _get_blocked_ips_cached() -> set[str]:
+    now = time.monotonic()
+    if now - _blocked_ip_cache["ts"] > 5.0:
+        try:
+            with db_conn() as conn:
+                rows = conn.execute("SELECT ip_address FROM blocked_ips").fetchall()
+            _blocked_ip_cache["ips"] = {str(r["ip_address"]).strip() for r in rows}
+            _blocked_ip_cache["ts"] = now
+        except Exception:
+            pass
+    return _blocked_ip_cache["ips"]
 
 
 async def _suricata_eve_tailer() -> None:
@@ -82,8 +105,9 @@ app = FastAPI(
     title=config.APP_NAME,
     version=config.APP_VERSION,
     lifespan=lifespan,
-    docs_url="/api/docs",
+    docs_url=None if config.HIDE_DOCS else "/api/docs",
     redoc_url=None,
+    openapi_url=None if config.HIDE_DOCS else "/openapi.json",
 )
 
 templates = Jinja2Templates(directory=str(config.TEMPLATES_DIR))
@@ -102,15 +126,46 @@ app.include_router(installer_routes.router)
 app.include_router(remediation_routes.router)
 app.include_router(intune_routes.router)
 app.include_router(logs_routes.router)
+app.include_router(alerts_routes.router)
 
 
 @app.middleware("http")
 async def security_headers_middleware(request: Request, call_next):
+    path_low = (request.url.path or "").lower()
+    raw_uri_low = f"{path_low}?{(request.url.query or '').lower()}"
+    ua_low = (request.headers.get("User-Agent") or "").lower()
+    src_ip = client_ip(request)
+
+    # Active Blocked-IP enforcement (skip loopback/testclient so local ops never self-lock)
+    if src_ip not in _SAFE_LOOPBACK and path_low != "/healthz":
+        if src_ip in _get_blocked_ips_cached():
+            return Response(content='{"detail":"Access denied: IP blocked by AegisShield WAF"}', status_code=403, media_type="application/json")
+
+    # App-Layer L7 Anti-Scanner & Exploit Probe WAF (protects BOTH external and split-DNS LAN traffic!)
+    is_waf_exempt = path_low.startswith(("/api/scan/", "/api/remediations/", "/static/"))
+    if not is_waf_exempt:
+        hit_probe = next((p for p in _WAF_PROBE_SUBSTRINGS if p in raw_uri_low), None)
+        hit_ua = next((u for u in _WAF_UA_SUBSTRINGS if u in ua_low), None)
+        if hit_probe or hit_ua:
+            try:
+                with db_conn() as conn:
+                    org = conn.execute("SELECT id FROM organizations ORDER BY created_at ASC LIMIT 1").fetchone()
+                    if org:
+                        reason = f"WAF blocked {'probe ' + hit_probe if hit_probe else 'scanner UA ' + hit_ua} on {path_low[:80]}"
+                        write_system_log(org["id"], "waf", "warn", "L7-WAF", reason, hostname=src_ip, conn=conn)
+            except Exception:
+                pass
+            return Response(content='{"detail":"Blocked by AegisShield L7 WAF"}', status_code=403, media_type="application/json")
+
     response: Response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
     # Allow mandatory Google AdSense domains on public site while staying strict
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; "

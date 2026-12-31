@@ -269,12 +269,66 @@ async def get_current_agent(request: Request) -> dict[str, Any]:
 
 
 def client_ip(request: Request) -> str:
+    cf_ip = request.headers.get("CF-Connecting-IP", "").strip()
+    if cf_ip:
+        return cf_ip[:64]
     fwd = request.headers.get("X-Forwarded-For", "")
     if fwd:
         return fwd.split(",")[0].strip()[:64]
     if request.client:
         return str(request.client.host)[:64]
     return "unknown"
+
+
+class BruteForceGuard:
+    """Tracks failed login attempts per IP and enforces temporary lockouts."""
+
+    def __init__(self) -> None:
+        self._fails: dict[str, deque[float]] = defaultdict(deque)
+        self._locked_until: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def is_locked(self, ip: str) -> int:
+        if not ip or ip in ("127.0.0.1", "::1", "testclient"):
+            return 0
+        now = time.monotonic()
+        with self._lock:
+            until = self._locked_until.get(ip, 0.0)
+            if until > now:
+                return int(until - now)
+            if ip in self._locked_until:
+                del self._locked_until[ip]
+            return 0
+
+    def record_failure(self, ip: str, window_sec: float = 600.0) -> tuple[int, bool]:
+        if not ip:
+            return 0, False
+        now = time.monotonic()
+        cutoff = now - window_sec
+        with self._lock:
+            dq = self._fails[ip]
+            while dq and dq[0] < cutoff:
+                dq.popleft()
+            dq.append(now)
+            count = len(dq)
+            if count >= config.BRUTE_FORCE_MAX_FAILS and ip not in ("127.0.0.1", "::1", "testclient"):
+                self._locked_until[ip] = now + config.BRUTE_FORCE_LOCKOUT_SEC
+                dq.clear()
+                return count, True
+            return count, False
+
+    def clear(self, ip: str) -> None:
+        with self._lock:
+            self._fails.pop(ip, None)
+            self._locked_until.pop(ip, None)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._fails.clear()
+            self._locked_until.clear()
+
+
+brute_force_guard = BruteForceGuard()
 
 
 class SlidingWindowRateLimiter:

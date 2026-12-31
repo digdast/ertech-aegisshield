@@ -167,6 +167,18 @@ async def emergency_isolate_all(
             isolated += 1
             activity_tracker.update(aid, log=f"EMERGENCY ISOLATED: {ep['hostname']}", level="warn")
         write_audit(conn, org_id, user["email"], "emergency_isolate_all", org_id, {"isolated": isolated, "reason": body.reason}, client_ip(request))
+    try:
+        from server.notifications.email_alerts import send_security_alert_async
+
+        send_security_alert_async(
+            org_id,
+            severity="critical",
+            category="ransomware_isolation",
+            title=f"EMERGENCY ISOLATION: {isolated} endpoint(s) isolated",
+            details={"Triggered By": user["email"], "Reason": body.reason, "Isolated Count": isolated},
+        )
+    except Exception:
+        pass
     activity_tracker.finish(aid, status="completed", step=f"Isolated {isolated} endpoint(s) for containment")
     return {"ok": True, "isolated_count": isolated}
 

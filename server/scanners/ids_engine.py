@@ -184,6 +184,20 @@ class IDSEngine:
             "created_at": now,
         }
         ws_manager.publish_sync(org_id, "ids_alert", event)
+        if sev in ("critical", "high"):
+            try:
+                from server.notifications.email_alerts import send_security_alert_async
+
+                send_security_alert_async(
+                    org_id,
+                    severity=sev,
+                    category=f"ids:{category}",
+                    title=message[:140],
+                    details={"Source": source, "Signature": signature_id, "Src IP": src_ip, "Dst IP": dst_ip, "Dst Port": dst_port, "Action": action_str},
+                    src_ip=src_ip,
+                )
+            except Exception:
+                pass
         return event
 
     def _block_ip(self, org_id: str, ip_addr: str, reason: str, source: str) -> None:

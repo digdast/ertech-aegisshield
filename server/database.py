@@ -674,6 +674,41 @@ CREATE INDEX IF NOT EXISTS idx_recs_org_status ON recommendations(org_id, status
 CREATE INDEX IF NOT EXISTS idx_sw_pkgs_org ON software_packages(org_id, target_os);
 CREATE INDEX IF NOT EXISTS idx_sw_deploys_org ON software_deployments(org_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_sys_logs_org ON system_logs(org_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS email_alert_configs (
+    org_id TEXT PRIMARY KEY,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    recipient_email TEXT NOT NULL,
+    min_severity TEXT NOT NULL DEFAULT 'high' CHECK(min_severity IN ('critical','high','medium','low')),
+    provider TEXT NOT NULL DEFAULT 'cloudflare_relay' CHECK(provider IN ('cloudflare_relay','smtp')),
+    relay_url TEXT NOT NULL DEFAULT '',
+    relay_key TEXT NOT NULL DEFAULT '',
+    smtp_host TEXT NOT NULL DEFAULT '',
+    smtp_port INTEGER NOT NULL DEFAULT 587,
+    smtp_user TEXT NOT NULL DEFAULT '',
+    smtp_password TEXT NOT NULL DEFAULT '',
+    smtp_use_tls INTEGER NOT NULL DEFAULT 1,
+    from_email TEXT NOT NULL DEFAULT 'alerts@ertechlab.com',
+    cooldown_sec INTEGER NOT NULL DEFAULT 120,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY(org_id) REFERENCES organizations(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS email_alert_logs (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    recipient TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    category TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    status TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(org_id) REFERENCES organizations(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_logs_org ON email_alert_logs(org_id, created_at DESC);
 """
 
 
@@ -1420,6 +1455,22 @@ def seed_org_remediations_and_software(conn: sqlite3.Connection, org_id: str) ->
                 p["icon"],
                 now,
             ),
+        )
+
+    has_email_cfg = conn.execute(
+        "SELECT org_id FROM email_alert_configs WHERE org_id = ?",
+        (org_id,),
+    ).fetchone()
+    if not has_email_cfg:
+        conn.execute(
+            """
+            INSERT INTO email_alert_configs (
+                org_id, enabled, recipient_email, min_severity, provider,
+                relay_url, relay_key, smtp_host, smtp_port, smtp_user, smtp_password,
+                smtp_use_tls, from_email, cooldown_sec, updated_at
+            ) VALUES (?, 1, ?, 'high', 'cloudflare_relay', '', '', '', 587, '', '', 1, ?, 120, ?)
+            """,
+            (org_id, config.ALERT_EMAIL_DEFAULT, config.SMTP_FROM, now),
         )
 
 
