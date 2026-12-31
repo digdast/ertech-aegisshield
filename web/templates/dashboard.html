@@ -10,6 +10,10 @@
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
   <link rel="manifest" href="/static/manifest.webmanifest" />
   <meta name="theme-color" content="#05080f" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>try{document.documentElement.dataset.theme=localStorage.getItem('aegis_theme')||'dark';}catch(e){document.documentElement.dataset.theme='dark';}</script>
   <link rel="stylesheet" href="/static/css/aegis.css" />
 </head>
 <body>
@@ -17,7 +21,7 @@
   <div id="auth-overlay" class="auth-overlay" style="display:none;">
     <div class="glass auth-card">
       <div style="text-align:center; margin-bottom:14px;">
-        <img src="/static/aegisshield-logo.svg" alt="AegisShield by ERTechLab" height="46" />
+        <img class="theme-wordmark" src="/static/aegisshield-logo.svg" alt="AegisShield by ERTechLab" height="46" />
         <h2 style="margin-top:10px; font-size:1.25rem;">SOC &amp; MDM Command Center</h2>
         <p style="color:var(--muted); font-size:0.84rem;">Multi-tenant SOC, MDM, IDS &amp; Cross-VLAN Defense</p>
       </div>
@@ -53,17 +57,21 @@
     <aside class="sidebar">
       <a class="brand" href="/">
         <img src="/static/aegisshield-icon.png" alt="AegisShield" width="32" height="32" style="border-radius:8px;" />
-        <img class="wordmark" src="/static/aegisshield-logo.svg" alt="AegisShield by ERTechLab" style="height:32px;" />
+        <img class="wordmark theme-wordmark" src="/static/aegisshield-logo.svg" alt="AegisShield by ERTechLab" style="height:32px;" />
       </a>
+      <div class="nav-group-label">Command</div>
       <button class="nav-item active" data-view="overview" data-tip="Overall 0-100 Security Fabric score, live KPIs, quick actions, and real-time WebSocket SOC event stream."><span>&#128202;</span><span class="nav-label">Security Fabric</span></button>
       <button class="nav-item" data-view="endpoints" data-tip="GravityZone-style MDM fleet console: inspect Defender/Firewall/OS posture and send remote scans, sweeps, or host isolation."><span>&#128187;</span><span class="nav-label">Endpoints &amp; MDM</span></button>
+      <div class="nav-group-label">Protection</div>
       <button class="nav-item" data-view="threats" data-tip="Run on-demand multi-engine malware scans (YARA, hashes, entropy, ClamAV), triage alerts, and manage AES-256-GCM Quarantine Vault."><span>&#128737;&#65039;</span><span class="nav-label">Malware &amp; Quarantine</span></button>
       <button class="nav-item" data-view="ransomware" data-tip="7-Layer Anti-Ransomware Shield: canary tripwires, entropy guard, shadow-copy kill-switch, CFA/ASR, snapshots, and safe simulation drill."><span>&#129516;</span><span class="nav-label">Ransomware Shield</span></button>
       <button class="nav-item" data-view="webshield" data-tip="Scrape malicious websites, publish subscribable blocklists, sync Pi-hole v6/Technitium/AdGuard/NextDNS, and safely unblock trusted sites."><span>&#128683;</span><span class="nav-label">Web &amp; DNS Shield</span></button>
       <button class="nav-item" data-view="ids" data-tip="Built-in stateful IDS (port scan, brute force, ARP spoof, C2 beacon, lateral VLAN) + Suricata EVE-JSON + Fortinet-style playbooks."><span>&#128680;</span><span class="nav-label">IDS &amp; Playbooks</span></button>
+      <div class="nav-group-label">Network &amp; AI</div>
       <button class="nav-item" data-view="vlans" data-tip="Scan all 13 ERTechLab VLANs or custom RFC1918 CIDRs for open ports, banners, TLS issues, rogue devices, and isolation breaches."><span>&#127760;</span><span class="nav-label">Cross-VLAN Scanner</span></button>
       <button class="nav-item" data-view="relays" data-tip="Deploy outbound-only NAT-traversing Private Network Relay Sensors to scan customer LANs with zero open inbound firewall ports."><span>&#128225;</span><span class="nav-label">Network Relays</span></button>
       <button class="nav-item" data-view="ai_teams" data-tip="Autonomous AI Teams: Team 1 (AST hardening, pytest QA, QA-gated patching w/ rollback) &amp; Team 2 (live CISA KEV/OSV/Abuse.ch scrapers)."><span>&#129302;</span><span class="nav-label">AI Teams &amp; Patching</span></button>
+      <div class="nav-group-label">Governance</div>
       <button class="nav-item" data-view="policies" data-tip="Create and manage reusable MDM hardening policies (Realtime AV, Ransomware Canary, ASR, Firewall, IDS, Auto-Quarantine/Isolate)."><span>&#128274;</span><span class="nav-label">Policies &amp; Hardening</span></button>
       <button class="nav-item" data-view="installers" data-tip="Generate rotating enrollment tokens and copy SHA-256 verified installers for Windows, macOS, Linux, FreeBSD, Docker, K3s, Android &amp; iOS."><span>&#128229;</span><span class="nav-label">Installers &amp; Tokens</span></button>
       <button class="nav-item" data-view="audit" data-tip="Immutable searchable audit log of every login, scan, DNS override, patch, and MDM command with one-click CEF/JSON SIEM export."><span>&#128220;</span><span class="nav-label">Audit &amp; SIEM Export</span></button>
@@ -92,6 +100,7 @@
           <button type="button" class="btn-byte-top" onclick="window.toggleByteAssistant && window.toggleByteAssistant()" data-tip="Summon Byte — your quirky AI security sidekick for live suggestions, decision advice, and suite help (Alt+A).">
             <img src="/static/byte-avatar.png" alt="Byte" /> Ask Byte
           </button>
+          <button type="button" class="btn-theme-toggle" data-theme-toggle data-tip="Switch between Dark Obsidian and crisp Light Mode (shortcut: Alt+T). Saved automatically."><span class="theme-icon">&#9728;&#65039;</span><span class="theme-label">Light</span></button>
           <div class="help-menu-wrap" id="help-menu-wrap">
             <button type="button" class="btn btn-sm" id="btn-help-menu" aria-haspopup="true" aria-expanded="false" data-tip="Help, documentation, keyboard shortcuts, and About version &amp; release date.">
               &#10067; Help &#9662;
@@ -139,8 +148,8 @@
               <circle cx="68" cy="68" r="56" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="12" />
               <circle id="fabric-ring" cx="68" cy="68" r="56" fill="none" stroke="#22c55e" stroke-width="12"
                 stroke-linecap="round" stroke-dasharray="351.85" stroke-dashoffset="35" transform="rotate(-90 68 68)" />
-              <text id="fabric-score-text" x="68" y="66" text-anchor="middle" fill="#e2e8f0" font-size="30" font-weight="800">--</text>
-              <text x="68" y="86" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="600">FABRIC SCORE</text>
+              <text id="fabric-score-text" x="68" y="66" text-anchor="middle" fill="var(--text)" font-size="30" font-weight="800">--</text>
+              <text x="68" y="86" text-anchor="middle" fill="var(--muted)" font-size="11" font-weight="600">FABRIC SCORE</text>
             </svg>
             <div style="flex:1; min-width:240px;">
               <h3 style="margin-bottom:6px;">ERTech AegisShield Unified Protection Fabric</h3>
@@ -229,8 +238,8 @@
               <circle cx="66" cy="66" r="54" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="12" />
               <circle id="rw-ring" cx="66" cy="66" r="54" fill="none" stroke="#22c55e" stroke-width="12"
                 stroke-linecap="round" stroke-dasharray="339.29" stroke-dashoffset="25" transform="rotate(-90 66 66)" />
-              <text id="rw-score-text" x="66" y="64" text-anchor="middle" fill="#e2e8f0" font-size="28" font-weight="800">--</text>
-              <text x="66" y="84" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="600">SHIELD SCORE</text>
+              <text id="rw-score-text" x="66" y="64" text-anchor="middle" fill="var(--text)" font-size="28" font-weight="800">--</text>
+              <text x="66" y="84" text-anchor="middle" fill="var(--muted)" font-size="10" font-weight="600">SHIELD SCORE</text>
             </svg>
             <div style="flex:1; min-width:260px;">
               <h3 style="margin-bottom:6px;">AegisRansomShield — 7-Layer Anti-Ransomware Defense</h3>
@@ -778,9 +787,10 @@
         <div class="code-block" id="ah-install-cmd">Generating enrollment token...</div>
       </div>
       <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
-        <a id="ah-dl-script" class="btn btn-primary btn-sm" href="/api/installers/windows.ps1" download>Download Installer Script</a>
+        <a id="ah-dl-script" class="btn btn-primary btn-sm" href="/api/installers/windows-setup.exe" download>Download Setup .exe</a>
+        <a id="ah-dl-secondary" class="btn btn-cyan btn-sm" href="/api/installers/windows.msi" download style="display:inline-flex;">Download Enterprise .msi</a>
         <a class="btn btn-sm" href="/api/installers/bundle.zip">Download bundle.zip</a>
-        <a class="btn btn-sm btn-cyan" href="{{ github_releases_url }}" target="_blank">GitHub Releases</a>
+        <a class="btn btn-sm" href="{{ github_releases_url }}" target="_blank">GitHub Releases</a>
       </div>
       <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
@@ -798,7 +808,7 @@
       <div style="display:flex; justify-content:flex-end; margin-bottom:-8px;">
         <button type="button" class="btn btn-sm" onclick="closeAboutModal()" aria-label="Close About dialog">&times;</button>
       </div>
-      <img src="/static/aegisshield-logo.svg" alt="AegisShield by ERTechLab" height="52" style="margin-bottom:10px;" />
+      <img class="theme-wordmark" src="/static/aegisshield-logo.svg" alt="AegisShield by ERTechLab" height="52" style="margin-bottom:10px;" />
       <h3 style="font-size:1.18rem; margin-bottom:4px;">{{ app_name }}</h3>
       <p style="font-size:0.82rem; color:var(--muted); margin-bottom:16px;">Unified Endpoint AV/EDR, MDM, 7-Layer Anti-Ransomware, Web &amp; DNS Shield, IDS &amp; Cross-VLAN Fabric</p>
       <div style="margin-bottom:12px; opacity:0.85; font-size:0.72rem; color:var(--dim);">
@@ -860,6 +870,7 @@
   </div>
 
   <div class="toast" id="toast"></div>
+  <script src="/static/js/theme.js"></script>
   <script src="/static/js/dashboard.js"></script>
   <script src="/static/js/byte_assistant.js" data-mode="dashboard"></script>
 </body>

@@ -220,6 +220,48 @@ def test_uninstallers_manifest_release_builder_and_website_hub(tmp_path):
     assert (rel_dir / "RELEASE_NOTES.md").exists()
 
 
+def test_native_os_packages_deb_and_routes(tmp_path):
+    set_db_path(tmp_path / "pkg.db")
+    rate_limiter.reset()
+    init_db()
+
+    with TestClient(app) as client:
+        manifest = client.get("/api/installers/manifest").json()
+        npkgs = manifest["native_packages"]
+        for key in ("windows_setup_exe", "windows_agent_exe", "windows_msi", "linux_deb", "linux_rpm", "macos_pkg"):
+            assert key in npkgs
+
+        # Real Debian .deb archive check
+        deb_resp = client.get("/api/installers/aegisshield-agent.deb")
+        assert deb_resp.status_code == 200
+        assert deb_resp.content.startswith(b"!<arch>\n")
+        assert b"debian-binary" in deb_resp.content
+        assert b"control.tar.gz" in deb_resp.content
+        assert b"data.tar.gz" in deb_resp.content
+        assert deb_resp.headers["X-Content-SHA256"] == hashlib.sha256(deb_resp.content).hexdigest()
+
+        # Windows / RPM / macOS routes serve local file OR redirect to exact GitHub Release asset
+        for route, expected_ext in [
+            ("/api/installers/windows-setup.exe", ".exe"),
+            ("/api/installers/windows-agent.exe", ".exe"),
+            ("/api/installers/windows.msi", ".msi"),
+            ("/api/installers/linux.rpm", ".rpm"),
+            ("/api/installers/macos.pkg", ".pkg"),
+        ]:
+            r = client.get(route, follow_redirects=False)
+            assert r.status_code in (200, 302), f"{route} returned {r.status_code}"
+            if r.status_code == 302:
+                assert f"/releases/download/v{config.APP_VERSION}/" in r.headers["location"]
+                assert r.headers["location"].endswith(expected_ext)
+
+        # Website & dashboard expose native package links
+        landing = client.get("/").text
+        for needle in ("windows-setup.exe", "windows.msi", "aegisshield-agent.deb", "linux.rpm", "macos.pkg"):
+            assert needle in landing
+        dash = client.get("/dashboard").text
+        assert "windows-setup.exe" in dash and "windows.msi" in dash
+
+
 def test_no_raw_subprocess_calls_outside_proc_utils():
     """AST audit enforcing Windows zero-popup rule (CREATE_NO_WINDOW via proc_utils)."""
     root = Path(__file__).resolve().parent.parent

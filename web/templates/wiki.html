@@ -12,6 +12,10 @@
   <link rel="manifest" href="/static/manifest.webmanifest" />
   <meta name="theme-color" content="#05080f" />
   <meta property="og:image" content="/static/aegisshield-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>try{document.documentElement.dataset.theme=localStorage.getItem('aegis_theme')||'dark';}catch(e){document.documentElement.dataset.theme='dark';}</script>
   <link rel="stylesheet" href="/static/css/aegis.css" />
   <!-- Mandatory Google AdSense Auto-Ads -->
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense_client }}" crossorigin="anonymous"></script>
@@ -39,7 +43,7 @@
 <body>
   <header class="site-nav">
     <a class="brand" href="/">
-      <img class="wordmark" src="/static/aegisshield-logo.svg" alt="AegisShield by ERTechLab" style="height:40px;" />
+      <img class="wordmark theme-wordmark" src="/static/aegisshield-logo.svg" alt="AegisShield by ERTechLab" style="height:40px;" />
       <span class="suite-pill">Wiki v{{ version }}</span>
     </a>
     <div class="wiki-search-wrap">
@@ -50,6 +54,7 @@
       <a href="{{ github_repo_url }}" target="_blank">GitHub</a>
       <a href="{{ github_releases_url }}" target="_blank">Releases</a>
       <a href="/api/docs" target="_blank">API Docs</a>
+      <button type="button" class="btn-theme-toggle" data-theme-toggle title="Toggle Dark / Light Mode (Alt+T)"><span class="theme-icon">&#9728;&#65039;</span><span class="theme-label">Light</span></button>
       <a href="/dashboard" class="btn btn-primary btn-sm">Open SOC Console</a>
     </nav>
   </header>
@@ -297,6 +302,7 @@ pyinstaller --onefile --noconsole --name aegis-agent agent/aegis_agent.py</div><
       });
     })();
   </script>
+  <script src="/static/js/theme.js"></script>
   <script src="/static/js/byte_assistant.js" data-mode="public"></script>
 </body>
 </html>

@@ -1,0 +1,66 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="ERTech AegisShield Agent"
+    Manufacturer="ERTechLab"
+    Version="$(var.Version).0"
+    UpgradeCode="9F6C2B41-7E4A-4C5E-A28D-51A3E4B90C11"
+    Scope="perUser"
+    InstallerVersion="500">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of ERTech AegisShield Agent is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="SERVERURL" Value="https://security.ertechlab.com" />
+    <Property Id="ENROLLTOKEN" Secure="yes" />
+    <Icon Id="AegisIcon" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="AegisIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://security.ertechlab.com" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ERTECHDIR" Name="ERTech">
+        <Directory Id="INSTALLDIR" Name="AegisShield">
+          <Component Id="AgentExeComp" Guid="B8C11A09-3D2E-4F11-94B2-77A8D11E3201">
+            <File Id="AgentExe" Source="$(var.AgentExe)" Name="aegis-agent.exe" KeyPath="yes" />
+          </Component>
+          <Directory Id="SIGDIR" Name="signatures">
+            <Component Id="RulesComp" Guid="C7D22B10-4E3F-4A22-85C3-88B9E22F4302">
+              <File Id="DefaultRules" Source="$(var.RulesJson)" Name="default_rules.json" KeyPath="yes" />
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <CustomAction
+      Id="EnrollAgent"
+      FileRef="AgentExe"
+      ExeCommand='--enroll "[ENROLLTOKEN]" --server "[SERVERURL]" --data-dir "[INSTALLDIR]" --once'
+      Execute="immediate"
+      Return="ignore" />
+
+    <CustomAction
+      Id="RegisterAgentTask"
+      Directory="INSTALLDIR"
+      ExeCommand='powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command "$a = New-ScheduledTaskAction -Execute &apos;[INSTALLDIR]aegis-agent.exe&apos; -Argument &apos;--run --data-dir &quot;[INSTALLDIR]&quot;&apos;; $t = New-ScheduledTaskTrigger -AtLogOn; Register-ScheduledTask -TaskName ERTechAegisShieldAgent -Action $a -Trigger $t -Force | Out-Null"'
+      Execute="immediate"
+      Return="ignore" />
+
+    <CustomAction
+      Id="CleanupAgentTask"
+      Directory="INSTALLDIR"
+      ExeCommand='powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command "Unregister-ScheduledTask -TaskName ERTechAegisShieldAgent -Confirm:$false -ErrorAction SilentlyContinue; Stop-Process -Name aegis-agent -Force -ErrorAction SilentlyContinue"'
+      Execute="immediate"
+      Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="EnrollAgent" After="InstallFinalize" Condition='NOT Installed AND ENROLLTOKEN &lt;&gt; ""' />
+      <Custom Action="RegisterAgentTask" After="EnrollAgent" Condition="NOT Installed" />
+      <Custom Action="CleanupAgentTask" Before="RemoveFiles" Condition='REMOVE="ALL"' />
+    </InstallExecuteSequence>
+
+    <Feature Id="MainFeature" Title="ERTech AegisShield Agent" Level="1">
+      <ComponentRef Id="AgentExeComp" />
+      <ComponentRef Id="RulesComp" />
+    </Feature>
+  </Package>
+</Wix>

@@ -19,9 +19,10 @@ STATIC_DIR = WEB_DIR / "static"
 TEMPLATES_DIR = WEB_DIR / "templates"
 AGENT_DIR = BASE_DIR / "agent"
 INSTALLERS_DIR = BASE_DIR / "installers"
+PACKAGES_DIR = BASE_DIR / "dist" / "packages"
 
 APP_NAME = "ERTech AegisShield"
-APP_VERSION = "3.4.0"
+APP_VERSION = "3.5.0"
 APP_RELEASE_DATE = os.getenv("AEGIS_RELEASE_DATE", "2026-12-30")
 GITHUB_REPO = os.getenv("AEGIS_GITHUB_REPO", "digdast/ertech-aegisshield")
 GITHUB_REPO_URL = f"https://github.com/{GITHUB_REPO}"

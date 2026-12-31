@@ -8,6 +8,7 @@ import zipfile
 from typing import Any
 
 from fastapi import APIRouter, Query, Request, Response
+from fastapi.responses import FileResponse, RedirectResponse
 
 from server import config
 
@@ -107,6 +108,14 @@ async def installer_manifest(request: Request) -> dict[str, Any]:
         "uninstall_windows_script": f"{base_url}/api/installers/uninstall-windows.ps1",
         "uninstall_linux_script": f"{base_url}/api/installers/uninstall-linux.sh",
         "uninstall_macos_script": f"{base_url}/api/installers/uninstall-macos.sh",
+        "native_packages": {
+            "windows_setup_exe": f"{base_url}/api/installers/windows-setup.exe",
+            "windows_agent_exe": f"{base_url}/api/installers/windows-agent.exe",
+            "windows_msi": f"{base_url}/api/installers/windows.msi",
+            "linux_deb": f"{base_url}/api/installers/aegisshield-agent.deb",
+            "linux_rpm": f"{base_url}/api/installers/linux.rpm",
+            "macos_pkg": f"{base_url}/api/installers/macos.pkg",
+        },
         "files": file_hashes,
     }
 
@@ -665,4 +674,73 @@ async def uninstall_macos_script() -> Response:
         content=p.read_text(encoding="utf-8"),
         media_type="text/plain; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="uninstall-macos.sh"'},
+    )
+
+
+def _serve_or_redirect_package(filename: str, media_type: str) -> Response:
+    """Serve locally built native installer package if present, else redirect to GitHub Release."""
+    local_path = config.PACKAGES_DIR / filename
+    if local_path.is_file():
+        return FileResponse(
+            path=str(local_path),
+            media_type=media_type,
+            filename=filename,
+        )
+    gh_url = f"{config.GITHUB_RELEASES_URL}/download/v{config.APP_VERSION}/{filename}"
+    return RedirectResponse(url=gh_url, status_code=302)
+
+
+@router.get("/aegisshield-agent.deb")
+async def download_linux_deb() -> Response:
+    from scripts.build_packages import build_deb_bytes
+
+    ver = config.APP_VERSION
+    deb_bytes, sha = build_deb_bytes(ver)
+    return Response(
+        content=deb_bytes,
+        media_type="application/vnd.debian.binary-package",
+        headers={
+            "Content-Disposition": f'attachment; filename="ertech-aegisshield-agent_{ver}_all.deb"',
+            "X-Content-SHA256": sha,
+        },
+    )
+
+
+@router.get("/windows-setup.exe")
+async def download_windows_setup_exe() -> Response:
+    return _serve_or_redirect_package(
+        f"ERTechAegisShieldSetup-v{config.APP_VERSION}-win64.exe",
+        "application/vnd.microsoft.portable-executable",
+    )
+
+
+@router.get("/windows-agent.exe")
+async def download_windows_agent_exe() -> Response:
+    return _serve_or_redirect_package(
+        f"aegis-agent-v{config.APP_VERSION}-win64.exe",
+        "application/vnd.microsoft.portable-executable",
+    )
+
+
+@router.get("/windows.msi")
+async def download_windows_msi() -> Response:
+    return _serve_or_redirect_package(
+        f"ERTechAegisShield-v{config.APP_VERSION}-win64.msi",
+        "application/x-msi",
+    )
+
+
+@router.get("/linux.rpm")
+async def download_linux_rpm() -> Response:
+    return _serve_or_redirect_package(
+        f"ertech-aegisshield-agent-{config.APP_VERSION}-1.noarch.rpm",
+        "application/x-rpm",
+    )
+
+
+@router.get("/macos.pkg")
+async def download_macos_pkg() -> Response:
+    return _serve_or_redirect_package(
+        f"ERTechAegisShield-Agent-v{config.APP_VERSION}.pkg",
+        "application/octet-stream",
     )

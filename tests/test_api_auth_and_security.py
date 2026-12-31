@@ -63,6 +63,8 @@ def test_public_branding_and_adsense(client: TestClient):
         "aegisshield-icon.png",
         "aegisshield-icon.svg",
         "aegisshield-logo.svg",
+        "aegisshield-logo-light.svg",
+        "js/theme.js",
         "manifest.webmanifest",
         "ertechlab-logo.svg",
         "logo-icon.svg",
@@ -70,6 +72,14 @@ def test_public_branding_and_adsense(client: TestClient):
         res = client.get(f"/static/{asset}")
         assert res.status_code == 200, f"Missing asset: {asset}"
         assert len(res.content) > 100
+
+    for page in ("/", "/dashboard", "/wiki"):
+        html = client.get(page).text
+        assert "theme.js" in html, f"Missing theme.js on {page}"
+        assert "data-theme-toggle" in html, f"Missing theme toggle on {page}"
+
+    css_text = client.get("/static/css/aegis.css").text
+    assert '[data-theme="light"]' in css_text
 
 
 def test_unauthenticated_endpoints_rejected(client: TestClient):

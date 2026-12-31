@@ -30,10 +30,14 @@ async def _collect_artifacts(server_url: str) -> dict[str, bytes]:
     try:
         agent_zip, _, _ = installer_routes._build_agent_bundle()
         selfhost_zip, _ = installer_routes._build_selfhost_bundle()
+        from scripts.build_packages import build_deb_bytes
+
+        deb_bytes, _ = build_deb_bytes(ver)
 
         artifacts: dict[str, bytes] = {
             f"ertech-aegisshield-agent-v{ver}.zip": agent_zip,
             f"ertech-aegisshield-selfhost-v{ver}.zip": selfhost_zip,
+            f"ertech-aegisshield-agent_{ver}_all.deb": deb_bytes,
             "install-windows.ps1": (await installer_routes.windows_installer(req, token="")).body,
             "install-linux.sh": (await installer_routes.linux_installer(req, token="")).body,
             "install-macos.sh": (await installer_routes.macos_installer(req, token="")).body,

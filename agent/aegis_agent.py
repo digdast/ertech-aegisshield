@@ -83,6 +83,12 @@ class AegisAgent:
     def _load_local_signatures(self) -> None:
         candidate = self.sig_file
         if not candidate.exists():
+            meipass = getattr(sys, "_MEIPASS", "")
+            if meipass:
+                frozen_sig = Path(meipass) / "signatures" / "default_rules.json"
+                if frozen_sig.exists():
+                    candidate = frozen_sig
+        if not candidate.exists():
             bundled = AGENT_DIR.parent / "signatures" / "default_rules.json"
             if bundled.exists():
                 candidate = bundled
@@ -392,12 +398,13 @@ class AegisAgent:
                             "-WindowStyle",
                             "Hidden",
                             "-Command",
-                            "Unregister-ScheduledTask -TaskName 'ERTechAegisShieldAgent' -Confirm:$false -ErrorAction SilentlyContinue",
+                            "Unregister-ScheduledTask -TaskName 'ERTechAegisShieldAgent' -Confirm:$false -ErrorAction SilentlyContinue; "
+                            "Remove-Item -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ERTechAegisShield' -Force -ErrorAction SilentlyContinue",
                         ],
                         capture_output=True,
                         timeout=15,
                     )
-                    actions.append("removed_windows_task")
+                    actions.append("removed_windows_task_and_uninstall_entry")
                 elif platform.system() == "Darwin":
                     plist = Path.home() / "Library" / "LaunchAgents" / "com.ertechlab.aegisshield.plist"
                     if plist.exists():

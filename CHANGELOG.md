@@ -2,6 +2,17 @@
 
 All notable changes to **ERTech AegisShield** follow Semantic Versioning.
 
+## [3.5.0] - 2026-12-30
+### Added
+- **Native OS MDM Packaging (`.exe`, `.msi`, `.deb`, `.rpm`, `.pkg`):**
+  - Standalone Windows agent binary (`aegis-agent-v3.5.0-win64.exe`) and dark-obsidian Setup Wizard (`ERTechAegisShieldSetup-v3.5.0-win64.exe`) supporting both GUI install and silent MDM flags (`/S /SERVER=... /TOKEN=...` and `/UNINSTALL`), built with PyInstaller and zero console popups.
+  - WiX v4/v5 Windows Enterprise MSI manifest (`packaging/windows/AegisShield.wxs`) with `SERVERURL` / `ENROLLTOKEN` properties for GPO & Intune deployment.
+  - Pure-Python deterministic Debian/Ubuntu `.deb` builder (`scripts/build_packages.py --deb` + live `/api/installers/aegisshield-agent.deb`).
+  - RHEL/Rocky/Fedora RPM spec (`packaging/linux/ertech-aegisshield-agent.spec`) and macOS `.pkg` builder (`packaging/macos/build_pkg.sh`).
+  - Upgraded `.github/workflows/ci-release.yml` to a **3-OS native build matrix** (`windows-latest`, `ubuntu-latest`, `macos-latest`) attaching every `.exe`, `.msi`, `.deb`, `.rpm`, `.pkg`, `.zip`, and script to GitHub Releases.
+- **Byte — Quirky Viral AI Security Guardian:** Floating mascot popup with live org telemetry, Ollama LLM replies + built-in security brain fallback, and 1-click action chips (`Alt+A`).
+- **Standalone AegisShield Brand Identity:** Custom viral merged security emblem (`aegisshield-icon.png`, `aegisshield-logo.svg`, PWA manifest, and multi-size `favicon.ico`).
+
 ## [3.4.0] - 2026-12-31
 ### Added
 - **Easy MDM Host Add & Remove:** 1-click **+ Add Host / Workstation** modal in **Endpoints & MDM** with automatic token generation, OS tabs (Windows, macOS, Linux, FreeBSD/OPNsense, Docker, K3s, Android, iOS), direct script downloads, and clean uninstall commands.

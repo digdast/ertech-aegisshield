@@ -15,6 +15,10 @@
   <meta property="og:image" content="/static/aegisshield-icon.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="/static/aegisshield-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>try{document.documentElement.dataset.theme=localStorage.getItem('aegis_theme')||'dark';}catch(e){document.documentElement.dataset.theme='dark';}</script>
   <link rel="stylesheet" href="/static/css/aegis.css" />
   <!-- Mandatory Google AdSense Auto-Ads -->
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense_client }}" crossorigin="anonymous"></script>
@@ -22,7 +26,7 @@
 <body>
   <header class="site-nav">
     <a class="brand" href="/">
-      <img class="wordmark" src="/static/aegisshield-logo.svg" alt="AegisShield by ERTechLab" style="height:40px;" />
+      <img class="wordmark theme-wordmark" src="/static/aegisshield-logo.svg" alt="AegisShield by ERTechLab" style="height:40px;" />
       <span class="suite-pill">v{{ version }} · {{ mode|upper }}</span>
     </a>
     <nav class="nav-links">
@@ -32,6 +36,7 @@
       <a href="#build-from-source">Build from Source</a>
       <a href="{{ github_repo_url }}" target="_blank" title="Source code, versioning, and all-OS release installers on GitHub">GitHub v{{ version }}</a>
       <a href="/wiki" title="Complete 15-chapter searchable Wiki &amp; User Guide">Wiki / Docs</a>
+      <button type="button" class="btn-theme-toggle" data-theme-toggle title="Toggle Dark / Light Mode (Alt+T)"><span class="theme-icon">&#9728;&#65039;</span><span class="theme-label">Light</span></button>
       <button type="button" class="btn btn-cyan btn-sm" onclick="openSignupModal('free')" title="Create a free isolated multi-tenant SaaS org in 10 seconds">Start Free SaaS</button>
       <a href="/dashboard" class="btn btn-primary btn-sm">Launch SOC Console</a>
     </nav>
@@ -204,11 +209,12 @@
         <div class="code-block" id="landing-os-cmd"></div>
 
         <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
-          <a id="landing-os-dl" href="/api/installers/windows.ps1" class="btn btn-primary btn-sm" download>Download windows.ps1</a>
+          <a id="landing-os-dl" href="/api/installers/windows-setup.exe" class="btn btn-primary btn-sm" download>Download Setup .exe</a>
+          <a id="landing-os-dl2" href="/api/installers/windows.msi" class="btn btn-cyan btn-sm" download>Download Enterprise .msi</a>
           <a href="/api/installers/bundle.zip" class="btn btn-sm">Download agent bundle.zip</a>
           <a href="/api/installers/selfhost.zip" class="btn btn-sm">Download selfhost.zip</a>
           <a href="/api/installers/manifest" class="btn btn-sm">SHA-256 Manifest (JSON)</a>
-          <a href="{{ github_releases_url }}/tag/v{{ version }}" target="_blank" class="btn btn-cyan btn-sm">All Release Assets on GitHub</a>
+          <a href="{{ github_releases_url }}/tag/v{{ version }}" target="_blank" class="btn btn-sm">All Release Assets on GitHub</a>
         </div>
 
         <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
@@ -225,13 +231,13 @@
 
       <div class="grid-3" style="margin-top:18px;">
         <div class="glass feature-card">
-          <h3>Desktop &amp; Server Scripts</h3>
+          <h3>Native OS Packages (.exe / .msi / .deb / .rpm / .pkg)</h3>
           <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px; font-size:0.84rem;">
-            <a href="/api/installers/windows.ps1" download>Windows Installer (windows.ps1)</a>
-            <a href="/api/installers/macos.sh" download>macOS Installer (macos.sh)</a>
-            <a href="/api/installers/linux.sh" download>Linux Installer (linux.sh)</a>
-            <a href="/api/installers/install.sh" download>Universal Auto-Detect (install.sh)</a>
-            <a href="/api/installers/freebsd.sh" download>FreeBSD / OPNsense (freebsd.sh)</a>
+            <a href="/api/installers/windows-setup.exe" download>Windows Setup Wizard (Setup.exe)</a>
+            <a href="/api/installers/windows.msi" download>Windows Enterprise GPO/Intune (.msi)</a>
+            <a href="/api/installers/aegisshield-agent.deb" download>Debian / Ubuntu Package (.deb)</a>
+            <a href="/api/installers/linux.rpm" download>RHEL / Rocky / Fedora Package (.rpm)</a>
+            <a href="/api/installers/macos.pkg" download>macOS Native Installer (.pkg)</a>
           </div>
         </div>
         <div class="glass feature-card">
@@ -339,28 +345,34 @@ AEGIS_AI_SCHEDULER_ENABLED=false pytest -v</div>
       const o = window.location.origin;
       const OS_INFO = {
         windows: {
-          title: 'Windows 10 / 11 / Server (Zero-Popup Agent)',
-          desc: 'Silent background agent using pythonw.exe + hidden VBScript Scheduled Task (zero console popups). Verifies SHA-256 before extraction.',
-          cmd: `irm "${o}/api/installers/windows.ps1?token=YOUR_TOKEN" | iex`,
-          dl: `${o}/api/installers/windows.ps1`,
-          dlText: 'Download windows.ps1',
-          uninstall: `irm "${o}/api/installers/uninstall-windows.ps1" | iex`,
+          title: 'Windows 10 / 11 / Server (Native .exe Setup / .msi Enterprise / PS1)',
+          desc: 'Double-click Setup.exe (dark-obsidian wizard) or deploy silently via Setup.exe /S or GPO/Intune msiexec /qn. Zero console popups.',
+          cmd: `# Silent Setup.exe:\nERTechAegisShieldSetup-v{{ version }}-win64.exe /S /SERVER=${o} /TOKEN=YOUR_TOKEN\n# Enterprise MSI (GPO / Intune):\nmsiexec /i ERTechAegisShield-v{{ version }}-win64.msi /qn SERVERURL=${o} ENROLLTOKEN=YOUR_TOKEN\n# Or PowerShell:\nirm "${o}/api/installers/windows.ps1?token=YOUR_TOKEN" | iex`,
+          dl: `${o}/api/installers/windows-setup.exe`,
+          dlText: 'Download Setup .exe',
+          dl2: `${o}/api/installers/windows.msi`,
+          dl2Text: 'Download Enterprise .msi',
+          uninstall: `ERTechAegisShieldSetup.exe /UNINSTALL   # or: irm "${o}/api/installers/uninstall-windows.ps1" | iex`,
         },
         macos: {
-          title: 'macOS (Apple Silicon & Intel — launchd)',
-          desc: 'Installs cleanly under ~/Library/Application Support/ERTechAegisShield with LaunchAgent telemetry for Firewall, Gatekeeper, SIP & FileVault.',
-          cmd: `curl -fsSL "${o}/api/installers/macos.sh?token=YOUR_TOKEN" | bash`,
-          dl: `${o}/api/installers/macos.sh`,
-          dlText: 'Download macos.sh',
+          title: 'macOS (Apple Silicon & Intel — Native .pkg / launchd)',
+          desc: 'Native macOS installer package plus LaunchAgent script with Firewall, Gatekeeper, SIP & FileVault posture telemetry.',
+          cmd: `sudo AEGIS_SERVER="${o}" AEGIS_TOKEN="YOUR_TOKEN" installer -pkg ERTechAegisShield-Agent-v{{ version }}.pkg -target /\n# Or script:\ncurl -fsSL "${o}/api/installers/macos.sh?token=YOUR_TOKEN" | bash`,
+          dl: `${o}/api/installers/macos.pkg`,
+          dlText: 'Download macOS .pkg',
+          dl2: `${o}/api/installers/macos.sh`,
+          dl2Text: 'Download macos.sh',
           uninstall: `curl -fsSL "${o}/api/installers/uninstall-macos.sh" | bash`,
         },
         linux: {
-          title: 'Linux (Debian/Ubuntu/RHEL/Fedora/Arch/Alpine — systemd)',
-          desc: 'Hardened systemd service with NoNewPrivileges=true and ProtectSystem=strict under /opt/ertech-aegisshield.',
-          cmd: `curl -fsSL "${o}/api/installers/linux.sh?token=YOUR_TOKEN" | bash`,
-          dl: `${o}/api/installers/linux.sh`,
-          dlText: 'Download linux.sh',
-          uninstall: `curl -fsSL "${o}/api/installers/uninstall-linux.sh" | sudo bash`,
+          title: 'Linux (Native .deb / .rpm / systemd)',
+          desc: 'Install natively with apt (.deb) or dnf/yum (.rpm) on Debian, Ubuntu, RHEL, Rocky, and Fedora — or use the universal script.',
+          cmd: `# Debian / Ubuntu:\nsudo AEGIS_SERVER="${o}" AEGIS_TOKEN="YOUR_TOKEN" apt install ./ertech-aegisshield-agent_{{ version }}_all.deb\n# RHEL / Fedora / Rocky:\nsudo AEGIS_SERVER="${o}" AEGIS_TOKEN="YOUR_TOKEN" dnf install ./ertech-aegisshield-agent-{{ version }}-1.noarch.rpm`,
+          dl: `${o}/api/installers/aegisshield-agent.deb`,
+          dlText: 'Download Debian .deb',
+          dl2: `${o}/api/installers/linux.rpm`,
+          dl2Text: 'Download RHEL .rpm',
+          uninstall: `sudo apt purge ertech-aegisshield-agent   # or: curl -fsSL "${o}/api/installers/uninstall-linux.sh" | sudo bash`,
         },
         freebsd: {
           title: 'FreeBSD / OPNsense / pfSense',
@@ -429,6 +441,16 @@ AEGIS_AI_SCHEDULER_ENABLED=false pytest -v</div>
         const dl = document.getElementById('landing-os-dl');
         dl.href = info.dl;
         dl.textContent = info.dlText;
+        const dl2 = document.getElementById('landing-os-dl2');
+        if (dl2) {
+          if (info.dl2) {
+            dl2.href = info.dl2;
+            dl2.textContent = info.dl2Text;
+            dl2.style.display = 'inline-flex';
+          } else {
+            dl2.style.display = 'none';
+          }
+        }
         document.getElementById('landing-os-uninstall').textContent = info.uninstall;
       };
       document.querySelectorAll('#landing-os-tabs .os-tab').forEach(btn => {
@@ -479,6 +501,7 @@ AEGIS_AI_SCHEDULER_ENABLED=false pytest -v</div>
       });
     })();
   </script>
+  <script src="/static/js/theme.js"></script>
   <script src="/static/js/byte_assistant.js" data-mode="public"></script>
 </body>
 </html>

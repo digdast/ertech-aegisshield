@@ -393,25 +393,31 @@ function buildOsSnippet(osKey, origin, token) {
   const tok = token || 'YOUR_TOKEN';
   const map = {
     windows: {
-      label: 'Windows 10/11/Server (PowerShell — Silent Zero-Popup)',
-      cmd: `irm "${origin}/api/installers/windows.ps1?token=${tok}" | iex`,
-      dl: `${origin}/api/installers/windows.ps1?token=${tok}`,
-      dlText: 'Download windows.ps1',
-      uninstall: `irm "${origin}/api/installers/uninstall-windows.ps1" | iex`,
+      label: 'Windows 10/11/Server (.exe Setup / .msi Enterprise / Zero-Popup PS1)',
+      cmd: `# Silent Setup.exe (MDM/Intune):\nERTechAegisShieldSetup.exe /S /SERVER=${origin} /TOKEN=${tok}\n# Or Enterprise MSI (GPO):\nmsiexec /i ERTechAegisShield.msi /qn SERVERURL=${origin} ENROLLTOKEN=${tok}\n# Or PowerShell 1-liner:\nirm "${origin}/api/installers/windows.ps1?token=${tok}" | iex`,
+      dl: `${origin}/api/installers/windows-setup.exe`,
+      dlText: 'Download Setup .exe',
+      dl2: `${origin}/api/installers/windows.msi`,
+      dl2Text: 'Download Enterprise .msi',
+      uninstall: `ERTechAegisShieldSetup.exe /UNINSTALL   # or: irm "${origin}/api/installers/uninstall-windows.ps1" | iex`,
     },
     macos: {
-      label: 'macOS (Apple Silicon & Intel — launchd)',
-      cmd: `curl -fsSL "${origin}/api/installers/macos.sh?token=${tok}" | bash`,
-      dl: `${origin}/api/installers/macos.sh?token=${tok}`,
-      dlText: 'Download macos.sh',
+      label: 'macOS (Apple Silicon & Intel — .pkg / launchd)',
+      cmd: `# Native .pkg install:\nsudo AEGIS_SERVER="${origin}" AEGIS_TOKEN="${tok}" installer -pkg ERTechAegisShield-Agent.pkg -target /\n# Or 1-liner:\ncurl -fsSL "${origin}/api/installers/macos.sh?token=${tok}" | bash`,
+      dl: `${origin}/api/installers/macos.pkg`,
+      dlText: 'Download macOS .pkg',
+      dl2: `${origin}/api/installers/macos.sh?token=${tok}`,
+      dl2Text: 'Download macos.sh',
       uninstall: `curl -fsSL "${origin}/api/installers/uninstall-macos.sh" | bash`,
     },
     linux: {
-      label: 'Linux (Debian/Ubuntu/RHEL/Fedora/Arch/Alpine — systemd)',
-      cmd: `curl -fsSL "${origin}/api/installers/linux.sh?token=${tok}" | bash`,
-      dl: `${origin}/api/installers/linux.sh?token=${tok}`,
-      dlText: 'Download linux.sh',
-      uninstall: `curl -fsSL "${origin}/api/installers/uninstall-linux.sh" | sudo bash`,
+      label: 'Linux (.deb Debian/Ubuntu · .rpm RHEL/Fedora · systemd)',
+      cmd: `# Debian / Ubuntu (.deb):\nsudo AEGIS_SERVER="${origin}" AEGIS_TOKEN="${tok}" apt install ./ertech-aegisshield-agent.deb\n# RHEL / Fedora / Rocky (.rpm):\nsudo AEGIS_SERVER="${origin}" AEGIS_TOKEN="${tok}" dnf install ./ertech-aegisshield-agent.rpm\n# Or universal script:\ncurl -fsSL "${origin}/api/installers/linux.sh?token=${tok}" | bash`,
+      dl: `${origin}/api/installers/aegisshield-agent.deb`,
+      dlText: 'Download Debian .deb',
+      dl2: `${origin}/api/installers/linux.rpm`,
+      dl2Text: 'Download RHEL .rpm',
+      uninstall: `sudo apt purge ertech-aegisshield-agent   # or: curl -fsSL "${origin}/api/installers/uninstall-linux.sh" | sudo bash`,
     },
     freebsd: {
       label: 'FreeBSD / OPNsense / pfSense',
@@ -477,6 +483,16 @@ window.selectAddHostOS = function (osKey) {
   const dl = document.getElementById('ah-dl-script');
   dl.href = info.dl;
   dl.textContent = info.dlText;
+  const dl2 = document.getElementById('ah-dl-secondary');
+  if (dl2) {
+    if (info.dl2) {
+      dl2.href = info.dl2;
+      dl2.textContent = info.dl2Text;
+      dl2.style.display = 'inline-flex';
+    } else {
+      dl2.style.display = 'none';
+    }
+  }
   document.getElementById('ah-uninstall-cmd').textContent = info.uninstall;
 };
 
@@ -1720,6 +1736,7 @@ function initCommandPalette() {
     { label: 'Action: Scrape Live CISA KEV / OSV / Abuse.ch CVEs', hint: 'RUN', run: () => { switchView('ai_teams'); setTimeout(() => document.getElementById('btn-run-team2')?.click(), 80); } },
     { label: 'Action: Test EICAR Antivirus Detection', hint: 'RUN', run: () => { switchView('threats'); setTimeout(() => document.getElementById('btn-test-eicar')?.click(), 80); } },
     { label: 'Action: Toggle Live Work Console', hint: 'UI', run: () => setWorkDockOpen(document.getElementById('work-dock').classList.contains('collapsed')) },
+    { label: 'Switch Theme: Toggle Dark / Light Mode (Alt+T)', hint: 'THEME', run: () => window.toggleAegisTheme && window.toggleAegisTheme() },
     { label: 'Ask Byte — AI Security Guardian (Alt+A)', hint: 'AI', run: () => window.toggleByteAssistant && window.toggleByteAssistant() },
     { label: 'Help: About ERTech AegisShield (Version & Date)', hint: 'ABOUT', run: () => openAboutModal() },
     { label: 'Open Complete User Guide & Wiki (/wiki)', hint: 'DOCS', run: () => window.open('/wiki', '_blank') },
