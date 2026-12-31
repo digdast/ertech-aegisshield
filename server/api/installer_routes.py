@@ -685,9 +685,10 @@ def _serve_or_redirect_package(filename: str, media_type: str) -> Response:
             path=str(local_path),
             media_type=media_type,
             filename=filename,
+            headers={"Cache-Control": "no-store"},
         )
     gh_url = f"{config.GITHUB_RELEASES_URL}/download/v{config.APP_VERSION}/{filename}"
-    return RedirectResponse(url=gh_url, status_code=302)
+    return RedirectResponse(url=gh_url, status_code=302, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/aegisshield-agent.deb")
@@ -702,6 +703,7 @@ async def download_linux_deb() -> Response:
         headers={
             "Content-Disposition": f'attachment; filename="ertech-aegisshield-agent_{ver}_all.deb"',
             "X-Content-SHA256": sha,
+            "Cache-Control": "no-store",
         },
     )
 

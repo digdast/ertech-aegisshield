@@ -159,3 +159,29 @@ def test_vlan_scanner_guardrails_and_loopback_scan(tmp_path):
         )
     )
     assert summary["status"] == "completed"
+
+
+def test_aegis_aead_fallback_and_tamper_detection(monkeypatch):
+    from agent import crypto_compat
+
+    monkeypatch.setattr(crypto_compat, "_NATIVE_AESGCM", None)
+    key = crypto_compat.AegisAEAD.generate_key(256)
+    aead = crypto_compat.AegisAEAD(key)
+    assert aead.backend == "sha256-ctr-hmac"
+
+    nonce = b"123456789012"
+    plaintext = b"ERTech AegisShield quarantine secret payload"
+    aad = b"deadbeef-sha256"
+    ct = aead.encrypt(nonce, plaintext, aad)
+    assert ct != plaintext
+    assert aead.decrypt(nonce, ct, aad) == plaintext
+
+    # Tampered ciphertext must be rejected
+    tampered = bytearray(ct)
+    tampered[0] ^= 0xFF
+    with pytest.raises(ValueError):
+        aead.decrypt(nonce, bytes(tampered), aad)
+
+    # Wrong AAD must be rejected
+    with pytest.raises(ValueError):
+        aead.decrypt(nonce, ct, b"wrong-aad")

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from agent.crypto_compat import AegisAEAD as AESGCM
 
 
 class QuarantineVault:

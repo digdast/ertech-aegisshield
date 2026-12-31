@@ -182,7 +182,12 @@ def build_windows_exes(out_dir: Path) -> list[Path]:
     ]
     if os.name == "nt":
         py_root = Path(sys.executable).parent
-        for dll in (py_root / "python3.dll", py_root / "abi3t-compat" / "python3t.dll"):
+        for dll in (
+            py_root / "python3.dll",
+            py_root / "abi3t-compat" / "python3t.dll",
+            py_root / "vcruntime140.dll",
+            py_root / "vcruntime140_1.dll",
+        ):
             if dll.exists():
                 cmd_agent += ["--add-binary", f"{dll}{sep}."]
     if icon.exists():

@@ -79,7 +79,7 @@ jobs:
           VER="${GITHUB_REF_NAME#v}"
           mkdir -p ~/rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
           cp -a agent signatures ~/rpmbuild/SOURCES/
-          rpmbuild -bb --define "_version ${VER}" packaging/linux/ertech-aegisshield-agent.spec
+          rpmbuild -bb --define "_topdir $HOME/rpmbuild" --define "_version ${VER}" packaging/linux/ertech-aegisshield-agent.spec
           cp ~/rpmbuild/RPMS/noarch/*.rpm dist/linux/
       - name: Build standalone Linux binary
         run: |

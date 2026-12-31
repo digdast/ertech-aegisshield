@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import psutil
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from agent.crypto_compat import AegisAEAD as AESGCM
 
 from agent.proc_utils import run_hidden
 

@@ -2,6 +2,13 @@
 
 All notable changes to **ERTech AegisShield** follow Semantic Versioning.
 
+## [3.5.1] - 2026-12-30
+### Fixed
+- **Permanent `_rust` DLL Crash Guard (`agent/crypto_compat.py`):** Added `AegisAEAD` wrapper using hardware-accelerated `AESGCM` when available with a transparent stdlib Encrypt-then-MAC (`SHA-256-CTR` + `HMAC-SHA256`) fallback so Windows `.exe` agents can never crash with `ImportError: DLL load failed while importing _rust`.
+- **Clean-Env Windows Setup Wizard:** Resolved full `powershell.exe` path, added `HKCU\...\Run` autostart fallback if Scheduled Task registration is unavailable, and bundled `python3.dll`, `abi3t-compat/python3t.dll`, `vcruntime140.dll`, and `vcruntime140_1.dll` in `scripts/build_packages.py`.
+- **Fresh Installer Downloads:** Added `Cache-Control: no-store` on all native package download routes.
+- **GitHub Actions RPM Build:** Added `--define "_topdir $HOME/rpmbuild"` to `rpmbuild -bb`.
+
 ## [3.5.0] - 2026-12-30
 ### Added
 - **Native OS MDM Packaging (`.exe`, `.msi`, `.deb`, `.rpm`, `.pkg`):**

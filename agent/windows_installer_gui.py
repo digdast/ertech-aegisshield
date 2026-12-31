@@ -41,6 +41,39 @@ def _bundled_resource(rel: str) -> Path:
     return ROOT / rel
 
 
+def _powershell_exe() -> str:
+    if os.name == "nt":
+        sysroot = os.environ.get("SYSTEMROOT") or os.environ.get("WINDIR") or r"C:\Windows"
+        full = Path(sysroot) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+        if full.exists():
+            return str(full)
+    return "powershell.exe"
+
+
+def _register_run_key(exe_cmd: str, args: str) -> None:
+    if os.name != "nt":
+        return
+    try:
+        import winreg
+
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
+            winreg.SetValueEx(k, TASK_NAME, 0, winreg.REG_SZ, f'"{exe_cmd}" {args}')
+    except Exception:
+        pass
+
+
+def _remove_run_key() -> None:
+    if os.name != "nt":
+        return
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as k:
+            winreg.DeleteValue(k, TASK_NAME)
+    except Exception:
+        pass
+
+
 def _register_uninstall_entry(target_dir: Path, exe_path: Path) -> None:
     if os.name != "nt":
         return
@@ -121,7 +154,7 @@ def perform_install(server_url: str, token: str, log_cb=None) -> tuple[bool, str
             _log("No token supplied — installed agent binary (enroll later with --enroll).")
 
         if os.name == "nt":
-            _log("Registering zero-popup Scheduled Task ...")
+            _log("Registering zero-popup autostart task...")
             run_arg = f'--run --data-dir "{target}"'
             ps_cmd = (
                 f"$a = New-ScheduledTaskAction -Execute '{exe_cmd[0]}' -Argument '{run_arg}'; "
@@ -129,11 +162,18 @@ def perform_install(server_url: str, token: str, log_cb=None) -> tuple[bool, str
                 f"$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable; "
                 f"Register-ScheduledTask -TaskName '{TASK_NAME}' -Action $a -Trigger $t -Settings $s -Force | Out-Null"
             )
-            run_hidden(
-                ["powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps_cmd],
-                capture_output=True,
-                timeout=30,
-            )
+            try:
+                task_res = run_hidden(
+                    [_powershell_exe(), "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps_cmd],
+                    capture_output=True,
+                    timeout=30,
+                )
+                if task_res.returncode != 0:
+                    _register_run_key(exe_cmd[0], run_arg)
+                    _log("Scheduled Task unavailable — registered HKCU Run autostart.")
+            except Exception:
+                _register_run_key(exe_cmd[0], run_arg)
+                _log("Registered HKCU Run autostart fallback.")
             _register_uninstall_entry(target, dest_exe if dest_exe.exists() else Path(sys.executable))
             if token and dest_exe.exists():
                 popen_hidden([str(dest_exe), "--run", "--data-dir", str(target)])
@@ -158,11 +198,15 @@ def perform_uninstall(log_cb=None) -> tuple[bool, str]:
             "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; "
             "Remove-NetFirewallRule -DisplayName 'AegisShield_Isolate_*' -ErrorAction SilentlyContinue"
         )
-        run_hidden(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps],
-            capture_output=True,
-            timeout=30,
-        )
+        try:
+            run_hidden(
+                [_powershell_exe(), "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps],
+                capture_output=True,
+                timeout=30,
+            )
+        except Exception:
+            pass
+    _remove_run_key()
     _remove_uninstall_entry()
     try:
         if target.exists():
