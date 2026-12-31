@@ -4,6 +4,16 @@
 (function () {
   const STORAGE_KEY = 'aegis_theme';
 
+  const SUN_SVG =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<circle cx="12" cy="12" r="4"></circle>' +
+    '<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>' +
+    '</svg>';
+  const MOON_SVG =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>' +
+    '</svg>';
+
   function getSavedTheme() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -19,7 +29,7 @@
       try { localStorage.setItem(STORAGE_KEY, t); } catch {}
     }
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', t === 'light' ? '#f4f7fb' : '#05080f');
+    if (meta) meta.setAttribute('content', t === 'light' ? '#f4f6fa' : '#060a14');
 
     const logoSrc = t === 'light' ? '/static/aegisshield-logo-light.svg' : '/static/aegisshield-logo.svg';
     document.querySelectorAll('img.theme-wordmark').forEach((img) => {
@@ -32,10 +42,12 @@
       btn.setAttribute('aria-label', isLight ? 'Switch to dark mode' : 'Switch to light mode');
       const icon = btn.querySelector('.theme-icon');
       const label = btn.querySelector('.theme-label');
-      if (icon) icon.textContent = isLight ? '\u{1F319}' : '\u2600\uFE0F';
+      if (icon) icon.innerHTML = isLight ? MOON_SVG : SUN_SVG;
       if (label) label.textContent = isLight ? 'Dark' : 'Light';
-      if (!icon && !label) btn.textContent = isLight ? '\u{1F319} Dark' : '\u2600\uFE0F Light';
+      if (!icon && !label) btn.innerHTML = (isLight ? MOON_SVG : SUN_SVG) + (isLight ? ' Dark' : ' Light');
     });
+
+    window.dispatchEvent(new CustomEvent('aegis-theme-change', { detail: { theme: t } }));
   }
 
   window.setAegisTheme = (theme) => applyTheme(theme, true);

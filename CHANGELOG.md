@@ -2,6 +2,23 @@
 
 All notable changes to **ERTech AegisShield** follow Semantic Versioning.
 
+## [3.9.0] - 2026-12-31
+### Redesigned & Added
+- **Executive Enterprise SOC UI Redesign (Dark & Light Mode):**
+  - Fixed the duplicate sidebar brand icon eyesore — replaced with a single crisp unified lockup (`aegisshield-icon.png` + clean HTML typographic wordmark `AEGISSHIELD` / `ERTechLab · v3.9.0`).
+  - Replaced all uneven sidebar & topbar emojis with uniform **16px monochrome Lucide-style inline SVG icons**.
+  - Elevated both **Light Mode** (`#f4f6fa` canvas, pure `#ffffff` elevated cards, crisp `#e2e8f0` hairlines, high-contrast semantic tokens) and **Dark Mode** (`#060a14` obsidian slate, crisp borders, subtle emerald/cyan accents).
+  - Upgraded the **Overview Command Center** with an executive Protection Fabric Hero card, 1-click Posture actions, streamlined topbar with live `Protected` status pill and wide `Search or jump... Ctrl+K` trigger, and KPI cards featuring icon badges & inline SVG sparklines.
+  - Replaced hardcoded dark-mode inline text colors (`#86efac`, `#fcd34d`, `#fca5a5`) with theme-aware CSS variables (`var(--accent-text)`, `var(--warn-text)`, `var(--danger-text)`).
+- **6+ Live Real-Data Interactive Analytics Charts (`GET /api/analytics/charts` + `web/static/js/charts.js`):**
+  - Zero-dependency retina Canvas & inline SVG chart engine (100% CSP-compliant, offline-safe, auto re-themes on Dark/Light toggle via `aegis-theme-change` event).
+  - **24h Security Activity & Defense Timeline** (smooth spline multi-series area chart with hover crosshair, floating tooltips & clickable legend filters).
+  - **7-Pillar Defense Fabric Radar Chart** (live scores vs. 100% enterprise target across Endpoint AV, Ransomware, Edge & WAF, Network IDS, VLAN Guard, Intune MDM, and Patching).
+  - **Severity Breakdown Donut Chart** (Critical / High / Medium / Low / Mitigated ring with interactive legend).
+  - **Protection Modules & Hardening Horizontal Bars** (tabular readiness progress bars).
+  - **Managed Fleet OS Mix & Live Resource Telemetry Card** (CPU / RAM / Disk averages & status counters).
+  - **Cross-VLAN Exposure & Risk Grouped Bar Chart** (hosts, open ports & flagged risks across VLANs with hover tooltips).
+
 ## [3.8.0] - 2026-12-31
 ### Added
 - **Autonomous `SECOPS` & `SECADMIN` AI Agents (`view-secagents`):**

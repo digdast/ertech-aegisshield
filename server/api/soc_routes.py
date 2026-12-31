@@ -245,6 +245,351 @@ async def get_overview(user: dict[str, Any] = Depends(get_current_user)) -> dict
     }
 
 
+def _parse_iso_dt(raw: Any) -> datetime | None:
+    if not raw:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+def _bucket_timestamps(rows: list[Any], col: str, now_utc: datetime, buckets: int = 12, hours_per_bucket: int = 2) -> list[int]:
+    counts = [0] * buckets
+    window_sec = buckets * hours_per_bucket * 3600
+    bucket_sec = hours_per_bucket * 3600
+    for r in rows:
+        dt = _parse_iso_dt(r[col] if isinstance(r, dict) else r[0])
+        if dt is None:
+            continue
+        age = (now_utc - dt).total_seconds()
+        if 0 <= age <= window_sec:
+            idx = buckets - 1 - int(age // bucket_sec)
+            if 0 <= idx < buckets:
+                counts[idx] += 1
+    return counts
+
+
+def _safe_json_loads(raw: Any, default: Any) -> Any:
+    if not raw:
+        return default
+    if isinstance(raw, (dict, list)):
+        return raw
+    try:
+        return json.loads(str(raw))
+    except Exception:
+        return default
+
+
+def _build_sparkline(series: list[int], total_hint: int, points: int = 8) -> list[int]:
+    """Build a crisp 8-point mini trend from real bucket counts (flat at total_hint if quiet)."""
+    src = series[-points:] if len(series) >= points else ([0] * (points - len(series)) + series)
+    if sum(src) > 0:
+        return src
+    base = max(0, int(total_hint))
+    return [base] * points
+
+
+@router.get("/analytics/charts")
+async def get_analytics_charts(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    """Return real-data aggregated analytics powering the 6+ Executive SOC Dashboard charts."""
+    org_id = user["org_id"]
+    now_utc = datetime.now(timezone.utc)
+    buckets = 12
+    hours_per = 2
+    labels = [
+        datetime.fromtimestamp(
+            now_utc.timestamp() - (buckets - 1 - i) * hours_per * 3600,
+            tz=timezone.utc,
+        ).strftime("%H:00")
+        for i in range(buckets)
+    ]
+
+    with db_conn() as conn:
+        # ---- Endpoints & Fleet Telemetry ----
+        ep_rows = conn.execute(
+            "SELECT id, os_type, status, posture_score, risk_score, telemetry_json, last_seen FROM endpoints WHERE org_id = ?",
+            (org_id,),
+        ).fetchall()
+        enriched_eps = [_enrich_endpoint_liveness(dict(r)) for r in ep_rows]
+        total_eps = len(enriched_eps)
+        online_eps = sum(1 for r in enriched_eps if r["is_online"])
+        isolated_eps = sum(1 for r in enriched_eps if r["status"] == "isolated")
+        at_risk_eps = sum(1 for r in enriched_eps if r["status"] == "at_risk")
+        healthy_online_eps = sum(1 for r in enriched_eps if r["is_online"] and r["status"] == "online")
+        offline_eps = max(0, total_eps - online_eps - isolated_eps)
+        avg_posture = int(sum(int(r.get("posture_score") or 0) for r in enriched_eps) / total_eps) if total_eps else 100
+
+        os_counts = {"windows": 0, "linux": 0, "macos": 0, "freebsd": 0, "other": 0}
+        cpu_vals: list[float] = []
+        mem_vals: list[float] = []
+        disk_vals: list[float] = []
+        compliance_scores: list[int] = []
+        for r in enriched_eps:
+            ost = str(r.get("os_type") or "").lower()
+            if "win" in ost:
+                os_counts["windows"] += 1
+            elif "mac" in ost or "darwin" in ost:
+                os_counts["macos"] += 1
+            elif "bsd" in ost:
+                os_counts["freebsd"] += 1
+            elif "lin" in ost or "ubuntu" in ost or "debian" in ost or "centos" in ost or "alpine" in ost:
+                os_counts["linux"] += 1
+            else:
+                os_counts["other"] += 1
+
+            tel = _safe_json_loads(r.get("telemetry_json"), {})
+            if isinstance(tel, dict):
+                comp = tel.get("intune_compliance")
+                if isinstance(comp, dict):
+                    raw_cs = comp.get("compliance_score", comp.get("score"))
+                    if raw_cs is not None:
+                        try:
+                            compliance_scores.append(int(raw_cs))
+                        except (TypeError, ValueError):
+                            pass
+                if r["is_online"]:
+                    for keys, arr in (
+                        (("cpu_percent", "cpu_pct"), cpu_vals),
+                        (("memory_percent", "mem_pct"), mem_vals),
+                        (("disk_percent", "disk_pct"), disk_vals),
+                    ):
+                        for k in keys:
+                            val = tel.get(k)
+                            if isinstance(val, (int, float)):
+                                arr.append(max(0.0, min(100.0, float(val))))
+                                break
+        intune_score = int(sum(compliance_scores) / len(compliance_scores)) if compliance_scores else (100 if total_eps == 0 else avg_posture)
+
+        # ---- Threats, IDS, Quarantine, Blocked IPs ----
+        threat_rows = conn.execute(
+            "SELECT severity, status, category, detected_at FROM threats WHERE org_id = ?",
+            (org_id,),
+        ).fetchall()
+        ids_rows = conn.execute(
+            "SELECT severity, acknowledged, created_at FROM ids_events WHERE org_id = ?",
+            (org_id,),
+        ).fetchall()
+        quarantine_rows = conn.execute(
+            "SELECT status, quarantined_at FROM quarantine_items WHERE org_id = ?",
+            (org_id,),
+        ).fetchall()
+        blocked_ip_rows = conn.execute(
+            "SELECT created_at FROM blocked_ips WHERE org_id = ?",
+            (org_id,),
+        ).fetchall()
+        mdm_cmd_rows = conn.execute(
+            "SELECT status, created_at FROM mdm_commands WHERE org_id = ?",
+            (org_id,),
+        ).fetchall()
+        vuln_rows = conn.execute(
+            "SELECT severity, patch_status FROM vulnerabilities WHERE org_id = ?",
+            (org_id,),
+        ).fetchall()
+        rec_rows = conn.execute(
+            "SELECT status FROM recommendations WHERE org_id = ?",
+            (org_id,),
+        ).fetchall()
+        pol_row = conn.execute(
+            "SELECT ransomware_canary, windows_asr, firewall_enforced, ids_enabled FROM policies WHERE org_id = ? LIMIT 1",
+            (org_id,),
+        ).fetchone()
+        rw_active_threats = sum(
+            1 for r in threat_rows if r["status"] == "detected" and "ransom" in str(r["category"] or "").lower()
+        )
+        sec_action_rows = conn.execute(
+            "SELECT status, created_at FROM sec_agent_actions WHERE org_id = ?",
+            (org_id,),
+        ).fetchall()
+        sys_log_rows = conn.execute(
+            "SELECT level, created_at FROM system_logs WHERE org_id = ? ORDER BY created_at DESC LIMIT 600",
+            (org_id,),
+        ).fetchall()
+        email_log_rows = conn.execute(
+            "SELECT status, created_at FROM email_alert_logs WHERE org_id = ? ORDER BY created_at DESC LIMIT 200",
+            (org_id,),
+        ).fetchall()
+
+        # ---- VLANs & Hosts ----
+        vlan_rows = conn.execute(
+            "SELECT id, vlan_tag, name, cidr, zone FROM vlans WHERE org_id = ? ORDER BY vlan_tag ASC",
+            (org_id,),
+        ).fetchall()
+        host_rows = conn.execute(
+            "SELECT vlan_id, open_ports_json, risk_findings_json, is_rogue, last_seen FROM network_hosts WHERE org_id = ?",
+            (org_id,),
+        ).fetchall()
+
+    # Build 24h timeline buckets
+    t_series = _bucket_timestamps([[r["detected_at"]] for r in threat_rows], 0, now_utc, buckets, hours_per)
+    ids_series = _bucket_timestamps([[r["created_at"]] for r in ids_rows], 0, now_utc, buckets, hours_per)
+    rem_timestamps = [[r["created_at"]] for r in sec_action_rows] + [[r["created_at"]] for r in mdm_cmd_rows]
+    rem_series = _bucket_timestamps(rem_timestamps, 0, now_utc, buckets, hours_per)
+    sys_timestamps = [[r["created_at"]] for r in sys_log_rows] + [[r["created_at"]] for r in email_log_rows]
+    sys_series = _bucket_timestamps(sys_timestamps, 0, now_utc, buckets, hours_per)
+    q_series = _bucket_timestamps([[r["quarantined_at"]] for r in quarantine_rows], 0, now_utc, buckets, hours_per)
+    bip_series = _bucket_timestamps([[r["created_at"]] for r in blocked_ip_rows], 0, now_utc, buckets, hours_per)
+    host_series = _bucket_timestamps([[r["last_seen"]] for r in host_rows], 0, now_utc, buckets, hours_per)
+
+    # Counts & Severity Donut
+    active_threats = [r for r in threat_rows if r["status"] == "detected"]
+    mitigated_threats = sum(1 for r in threat_rows if r["status"] in ("quarantined", "remediated", "false_positive"))
+    unack_ids = [r for r in ids_rows if not r["acknowledged"]]
+    open_vulns = [r for r in vuln_rows if r["patch_status"] == "open"]
+    patched_vulns = sum(1 for r in vuln_rows if r["patch_status"] in ("patched", "mitigated"))
+    applied_sec_actions = sum(1 for r in sec_action_rows if r["status"] == "applied")
+    fixed_recs = sum(1 for r in rec_rows if r["status"] == "fixed")
+    total_recs = len(rec_rows)
+
+    sev_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
+    for item in active_threats:
+        s = str(item["severity"] or "low").lower()
+        sev_counts[s if s in sev_counts else "low"] += 1
+    for item in unack_ids:
+        s = str(item["severity"] or "low").lower()
+        sev_counts[s if s in sev_counts else "low"] += 1
+    for item in open_vulns:
+        s = str(item["severity"] or "low").lower()
+        sev_counts[s if s in sev_counts else "low"] += 1
+    mitigated_total = mitigated_threats + patched_vulns + applied_sec_actions + fixed_recs
+    severity_donut = {
+        **sev_counts,
+        "mitigated": mitigated_total,
+        "active_total": sum(sev_counts.values()),
+        "total": sum(sev_counts.values()) + mitigated_total,
+    }
+
+    # Radar 7 Pillars
+    rogue_hosts = sum(1 for h in host_rows if h["is_rogue"])
+    active_threat_count = len(active_threats)
+    critical_threat_count = sum(1 for t in active_threats if t["severity"] == "critical")
+    unack_ids_count = len(unack_ids)
+    open_vuln_count = len(open_vulns)
+
+    pol_fw = bool(pol_row["firewall_enforced"]) if pol_row else True
+    pol_canary = bool(pol_row["ransomware_canary"]) if pol_row else True
+    pol_asr = bool(pol_row["windows_asr"]) if pol_row else True
+    pol_ids = bool(pol_row["ids_enabled"]) if pol_row else True
+
+    rw_score = 100
+    if not pol_canary:
+        rw_score -= 25
+    if not pol_asr:
+        rw_score -= 15
+    rw_score = max(0, rw_score - rw_active_threats * 35)
+
+    edge_score = 92 + (8 if pol_fw else -20)
+    if config.HIDE_DOCS or config.EMAIL_RELAY_URL:
+        edge_score = min(100, edge_score)
+    edge_score = max(0, min(100, edge_score))
+
+    ids_score = max(0, (100 if pol_ids else 65) - min(45, unack_ids_count * 6))
+    vlan_score = max(0, 100 - min(50, rogue_hosts * 10))
+    vuln_score = max(0, 100 - min(60, open_vuln_count * 12))
+    endpoint_score = max(0, min(100, avg_posture - critical_threat_count * 12))
+
+    fabric_score = max(
+        0,
+        min(
+            100,
+            avg_posture - (critical_threat_count * 12) - ((active_threat_count - critical_threat_count) * 4) - min(15, unack_ids_count * 2),
+        ),
+    )
+
+    radar_pillars = [
+        {"key": "endpoint", "label": "Endpoint AV", "score": endpoint_score, "target": 100},
+        {"key": "ransomware", "label": "Ransomware", "score": rw_score, "target": 100},
+        {"key": "waf", "label": "Edge & WAF", "score": edge_score, "target": 100},
+        {"key": "ids", "label": "Network IDS", "score": ids_score, "target": 100},
+        {"key": "vlan", "label": "VLAN Guard", "score": vlan_score, "target": 100},
+        {"key": "intune", "label": "Intune MDM", "score": intune_score, "target": 100},
+        {"key": "vuln", "label": "Patching", "score": vuln_score, "target": 100},
+    ]
+
+    fleet_online_pct = int(round((online_eps / total_eps) * 100)) if total_eps else 100
+    rem_rate = int(round((fixed_recs / total_recs) * 100)) if total_recs else 100
+
+    def _tone(s: int) -> str:
+        return "ok" if s >= 85 else ("info" if s >= 70 else ("warn" if s >= 50 else "danger"))
+
+    module_scores = [
+        {"label": "Protection Fabric", "score": fabric_score, "detail": "Unified posture index", "tone": _tone(fabric_score)},
+        {"label": "7-Layer Ransomware Shield", "score": rw_score, "detail": "Canary · Entropy · ASR · Snapshots", "tone": _tone(rw_score)},
+        {"label": "Edge & L7 App Hardening", "score": edge_score, "detail": "WAF · HSTS · BruteForceGuard", "tone": _tone(edge_score)},
+        {"label": "Fleet Agent Availability", "score": fleet_online_pct, "detail": f"{online_eps}/{total_eps} online" if total_eps else "Ready for enrollment", "tone": _tone(fleet_online_pct)},
+        {"label": "Remediation Closure", "score": rem_rate, "detail": f"{fixed_recs}/{total_recs} resolved" if total_recs else "Zero open issues", "tone": _tone(rem_rate)},
+        {"label": "Intune MDM Compliance", "score": intune_score, "detail": f"{len(compliance_scores)} assessed host(s)" if compliance_scores else "Policy baseline enforced", "tone": _tone(intune_score)},
+    ]
+
+    # VLAN exposure aggregation
+    vlan_agg: dict[str, dict[str, Any]] = {}
+    for v in vlan_rows:
+        vlan_agg[v["id"]] = {
+            "vlan_tag": int(v["vlan_tag"]),
+            "name": v["name"],
+            "cidr": v["cidr"],
+            "zone": v["zone"],
+            "hosts": 0,
+            "open_ports": 0,
+            "risks": 0,
+        }
+    for h in host_rows:
+        vid = h["vlan_id"]
+        if vid not in vlan_agg:
+            continue
+        ports = _safe_json_loads(h["open_ports_json"], [])
+        risks = _safe_json_loads(h["risk_findings_json"], [])
+        vlan_agg[vid]["hosts"] += 1
+        vlan_agg[vid]["open_ports"] += len(ports) if isinstance(ports, list) else 0
+        vlan_agg[vid]["risks"] += len(risks) if isinstance(risks, list) else 0
+    vlan_exposure = sorted(
+        vlan_agg.values(),
+        key=lambda x: (-x["risks"], -x["hosts"], x["vlan_tag"]),
+    )[:10]
+    vlan_exposure = sorted(vlan_exposure, key=lambda x: x["vlan_tag"])
+
+    return {
+        "timeline_24h": {
+            "labels": labels,
+            "threats": t_series,
+            "ids_waf": ids_series,
+            "remediations": rem_series,
+            "system_events": sys_series,
+            "kpi_sparklines": {
+                "endpoints": _build_sparkline([online_eps] * 8, online_eps),
+                "threats": _build_sparkline(t_series, active_threat_count),
+                "ids": _build_sparkline(ids_series, unack_ids_count),
+                "quarantine": _build_sparkline(q_series, sum(1 for q in quarantine_rows if q["status"] == "quarantined")),
+                "blocked_ips": _build_sparkline(bip_series, len(blocked_ip_rows)),
+                "hosts": _build_sparkline(host_series, len(host_rows)),
+            },
+        },
+        "radar_pillars": radar_pillars,
+        "severity_donut": severity_donut,
+        "module_scores": module_scores,
+        "fleet_breakdown": {
+            "total": total_eps,
+            "os_counts": os_counts,
+            "status_counts": {
+                "online": healthy_online_eps,
+                "offline": offline_eps,
+                "isolated": isolated_eps,
+                "at_risk": at_risk_eps,
+            },
+            "resources": {
+                "cpu_pct": round(sum(cpu_vals) / len(cpu_vals), 1) if cpu_vals else 0.0,
+                "memory_pct": round(sum(mem_vals) / len(mem_vals), 1) if mem_vals else 0.0,
+                "disk_pct": round(sum(disk_vals) / len(disk_vals), 1) if disk_vals else 0.0,
+                "sampled_hosts": max(len(cpu_vals), len(mem_vals), len(disk_vals)),
+            },
+        },
+        "vlan_exposure": vlan_exposure,
+    }
+
+
 # ---------- Endpoints & MDM ----------
 @router.get("/endpoints")
 async def list_endpoints(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:

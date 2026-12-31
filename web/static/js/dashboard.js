@@ -198,7 +198,7 @@ async function loadOverviewRecommendations() {
     const res = await api('/api/recommendations?status=open');
     const items = (res.recommendations || []).slice(0, 6);
     if (!items.length) {
-      el.innerHTML = '<div class="feed-item"><span style="color:#86efac;">All clear — no open recommendations right now. Click Run Agent to re-audit.</span><span class="badge badge-ok">clean</span></div>';
+      el.innerHTML = '<div class="feed-item"><span style="color:var(--accent-text);">All clear — no open recommendations right now. Click Run Agent to re-audit.</span><span class="badge badge-ok">clean</span></div>';
       return;
     }
     el.innerHTML = items.map(r => `
@@ -337,7 +337,7 @@ function connectWS() {
         return;
       }
       if (msg.type === 'secagents_updated') {
-        invalidatePrefix('/api/secagents', '/api/overview');
+        invalidatePrefix('/api/secagents', '/api/overview', '/api/analytics');
         if (currentView === 'secagents') loadSecAgents();
         if (currentView === 'overview') loadOverview();
       }
@@ -367,7 +367,7 @@ function connectWS() {
         document.getElementById('vlan-scan-fill').style.width = '100%';
         if (currentView === 'vlans') loadVlansAndHosts();
       } else if (msg.type === 'command_result' || msg.type === 'mdm_command' || msg.type === 'endpoint_heartbeat') {
-        invalidatePrefix('/api/endpoints', '/api/overview');
+        invalidatePrefix('/api/endpoints', '/api/overview', '/api/analytics');
         const evEpId = msg.data && (msg.data.endpoint_id || msg.data.id);
         if (activeDrawerEpId && evEpId === activeDrawerEpId) {
           openEndpointDrawer(activeDrawerEpId, true);
@@ -407,9 +407,21 @@ function pushLiveEvent(type, data) {
   while (feed.children.length > 25) feed.lastElementChild.remove();
 }
 
-/* ---------- 1. Overview ---------- */
+/* ---------- 1. Overview (v3.9 Executive SOC + Live Charts) ---------- */
+const KPI_ICONS = {
+  endpoints: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+  threats: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4M12 16h.01"/></svg>',
+  ids: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
+  quarantine: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+  blocked: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>',
+  vlans: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10"/></svg>',
+};
+
 async function loadOverview() {
-  const data = await api('/api/overview');
+  const [data, charts] = await Promise.all([
+    api('/api/overview'),
+    api('/api/analytics/charts').catch(() => null),
+  ]);
   const score = data.fabric_score ?? 0;
   document.getElementById('fabric-score-text').textContent = score;
   const circ = 351.85;
@@ -417,32 +429,62 @@ async function loadOverview() {
   ring.setAttribute('stroke-dashoffset', String(circ * (1 - score / 100)));
   ring.setAttribute('stroke', score >= 80 ? '#22c55e' : (score >= 55 ? '#f59e0b' : '#ef4444'));
 
+  const posturePill = document.getElementById('topbar-posture-pill');
+  if (posturePill) {
+    posturePill.className = 'topbar-posture-pill' + (score >= 80 ? '' : (score >= 55 ? ' warn' : ' danger'));
+    posturePill.textContent = score >= 80 ? `Protected · ${score}%` : (score >= 55 ? `Review · ${score}%` : `At Risk · ${score}%`);
+  }
+
   const eng = data.engines || {};
   document.getElementById('engine-badges').innerHTML = `
     <span class="badge badge-ok">Signatures v${esc(eng.signature_version)} (${esc(eng.signature_count)} rules)</span>
-    <span class="badge ${eng.clamav?.active ? 'badge-ok' : 'badge-muted'}">ClamAV: ${eng.clamav?.active ? 'Active' : 'Optional Sidecar'}</span>
+    <span class="badge ${eng.clamav?.active ? 'badge-ok' : 'badge-muted'}">ClamAV: ${eng.clamav?.active ? 'Active' : 'Sidecar Ready'}</span>
     <span class="badge ${eng.suricata_eve_configured ? 'badge-ok' : 'badge-info'}">Suricata EVE: ${eng.suricata_eve_configured ? 'Tailing' : 'API Ready'}</span>
     <span class="badge badge-ok">Zero-Popup Agent</span>
   `;
   loadHardeningStrip();
-  loadOverviewRecommendations();
 
   const k = data.kpis;
+  const sp = (charts && charts.timeline_24h && charts.timeline_24h.kpi_sparklines) || {};
+  const isLight = document.documentElement.dataset.theme === 'light';
+  const cOk = isLight ? '#16a34a' : '#22c55e';
+  const cCyan = isLight ? '#0284c7' : '#38bdf8';
+  const cWarn = isLight ? '#d97706' : '#f59e0b';
+  const cRed = isLight ? '#dc2626' : '#ef4444';
+  const cViolet = isLight ? '#7c3aed' : '#a78bfa';
+
   const cards = [
-    ['Endpoints Online', `${k.online_endpoints} / ${k.total_endpoints}`, `${k.isolated_endpoints} isolated`, ''],
-    ['Active Threats', k.active_threats, `${k.critical_threats} critical`, k.active_threats ? '#fca5a5' : '#86efac'],
-    ['Unack IDS Alerts', k.ids_alerts, 'Built-in + Suricata', k.ids_alerts ? '#fcd34d' : '#86efac'],
-    ['Quarantine Vault', k.quarantine_count, 'AES-256-GCM encrypted', ''],
-    ['Blocked IPs', k.blocked_ips, 'Manual + Playbooks', ''],
-    ['VLANs / Hosts', `${k.vlans} / ${k.discovered_hosts}`, `${k.rogue_hosts} unmanaged/rogue`, ''],
+    ['Endpoints Online', `${k.online_endpoints} / ${k.total_endpoints}`, `${k.isolated_endpoints} isolated`, '', 'ok', KPI_ICONS.endpoints, sp.endpoints, cOk],
+    ['Active Threats', k.active_threats, `${k.critical_threats} critical`, k.active_threats ? 'var(--danger-text)' : 'var(--accent-text)', k.active_threats ? 'danger' : 'ok', KPI_ICONS.threats, sp.threats, k.active_threats ? cRed : cOk],
+    ['Unack IDS Alerts', k.ids_alerts, 'Built-in + Suricata', k.ids_alerts ? 'var(--warn-text)' : 'var(--accent-text)', k.ids_alerts ? 'warn' : 'ok', KPI_ICONS.ids, sp.ids, k.ids_alerts ? cWarn : cOk],
+    ['Quarantine Vault', k.quarantine_count, 'AES-256-GCM vault', '', 'info', KPI_ICONS.quarantine, sp.quarantine, cCyan],
+    ['Blocked IPs', k.blocked_ips, 'WAF + Playbooks', '', 'info', KPI_ICONS.blocked, sp.blocked_ips, cViolet],
+    ['VLANs / Hosts', `${k.vlans} / ${k.discovered_hosts}`, `${k.rogue_hosts} unmanaged/rogue`, k.rogue_hosts ? 'var(--warn-text)' : '', k.rogue_hosts ? 'warn' : 'info', KPI_ICONS.vlans, sp.hosts, k.rogue_hosts ? cWarn : cCyan],
   ];
-  document.getElementById('kpi-grid').innerHTML = cards.map(([lbl, val, sub, col]) => `
+  document.getElementById('kpi-grid').innerHTML = cards.map(([lbl, val, sub, col, tone, ico, sparkArr, spCol]) => `
     <div class="glass kpi-card">
-      <div class="kpi-label">${esc(lbl)}</div>
-      <div class="kpi-val" style="${col ? 'color:' + col : ''}">${esc(val)}</div>
-      <div class="kpi-sub">${esc(sub)}</div>
+      <div class="kpi-card-top">
+        <div class="kpi-label">${esc(lbl)}</div>
+        <span class="kpi-icon-badge ${tone}">${ico}</span>
+      </div>
+      <div class="kpi-card-bottom">
+        <div style="min-width:0;">
+          <div class="kpi-val" style="${col ? 'color:' + col : ''}">${esc(val)}</div>
+          <div class="kpi-sub">${esc(sub)}</div>
+        </div>
+        ${window.AegisCharts ? window.AegisCharts.sparklineSvg(sparkArr, spCol, 72, 26) : ''}
+      </div>
     </div>
   `).join('');
+
+  if (charts && window.AegisCharts) {
+    window.AegisCharts.renderAreaTimeline(document.getElementById('chart-timeline'), charts.timeline_24h);
+    window.AegisCharts.renderRadar7(document.getElementById('chart-radar'), charts.radar_pillars);
+    window.AegisCharts.renderSeverityDonut(document.getElementById('chart-severity-donut'), charts.severity_donut);
+    window.AegisCharts.renderModuleBars(document.getElementById('chart-module-bars'), charts.module_scores);
+    window.AegisCharts.renderFleetCard(document.getElementById('chart-fleet-telemetry'), charts.fleet_breakdown);
+    window.AegisCharts.renderVlanExposure(document.getElementById('chart-vlan-exposure'), charts.vlan_exposure);
+  }
 
   const combined = [
     ...(data.recent_threats || []).map(t => ({ sev: t.severity, src: t.engine, msg: t.title, ts: t.detected_at })),
@@ -473,31 +515,6 @@ async function loadOverview() {
     }
   } catch {}
   loadOverviewRecommendations();
-}
-
-async function loadOverviewRecommendations() {
-  const el = document.getElementById('overview-recs');
-  if (!el) return;
-  try {
-    const res = await api('/api/recommendations?status=open');
-    const items = (res.recommendations || []).slice(0, 6);
-    if (!items.length) {
-      el.innerHTML = '<div class="feed-item"><span style="color:#86efac;">All clear — no open recommendations right now. Click Run Agent to re-audit.</span><span class="badge badge-ok">clean</span></div>';
-      return;
-    }
-    el.innerHTML = items.map(r => `
-      <div class="feed-item" style="gap:10px;">
-        <span style="flex:1;">
-          <span class="badge badge-${esc(r.severity)}">${esc(r.severity)}</span>
-          <strong style="margin-left:6px;">${esc(r.title)}</strong>
-          <div style="font-size:0.74rem; color:var(--muted); margin-top:2px;">${esc(r.hostname || 'fleet')} · ${esc(r.target_os)} · ${esc(r.category)}</div>
-        </span>
-        <div style="display:flex; gap:6px;">
-          ${r.endpoint_id ? `<button class="btn btn-sm btn-primary" onclick="fixRecommendation('${esc(r.id)}')">Fix Now</button>` : ''}
-        </div>
-      </div>
-    `).join('');
-  } catch {}
 }
 
 /* ---------- 2. Endpoints & MDM ---------- */
@@ -1346,7 +1363,7 @@ async function loadOverviewRecommendations() {
     const res = await api('/api/recommendations?status=open');
     const items = (res.recommendations || []).slice(0, 6);
     if (!items.length) {
-      el.innerHTML = '<div class="feed-item"><span style="color:#86efac;">All clear — no open recommendations right now. Click Run Agent to re-audit.</span><span class="badge badge-ok">clean</span></div>';
+      el.innerHTML = '<div class="feed-item"><span style="color:var(--accent-text);">All clear — no open recommendations right now. Click Run Agent to re-audit.</span><span class="badge badge-ok">clean</span></div>';
       return;
     }
     el.innerHTML = items.map(r => `
@@ -2416,11 +2433,11 @@ window.loadSoftwareIntune = async function (fresh = false) {
   ]);
   const cs = ov.compliance_summary || {};
   document.getElementById('intune-kpis').innerHTML = [
-    ['Compliant Hosts', cs.compliant || 0, 'BitLocker + AV + FW', cs.compliant ? '#86efac' : ''],
-    ['Non-Compliant', cs.non_compliant || 0, 'Needs remediation', cs.non_compliant ? '#fca5a5' : '#86efac'],
+    ['Compliant Hosts', cs.compliant || 0, 'BitLocker + AV + FW', cs.compliant ? 'var(--accent-text)' : ''],
+    ['Non-Compliant', cs.non_compliant || 0, 'Needs remediation', cs.non_compliant ? 'var(--danger-text)' : 'var(--accent-text)'],
     ['Pending Audit', cs.pending_eval || 0, 'Run Sync Compliance', ''],
     ['App Catalog', ov.packages_count || 0, 'winget / apt / brew', ''],
-    ['Apps Deployed', (ov.deployments || {}).installed || 0, 'Verified silent installs', '#86efac'],
+    ['Apps Deployed', (ov.deployments || {}).installed || 0, 'Verified silent installs', 'var(--accent-text)'],
   ].map(([l, v, s, col]) => `<div class="glass kpi-card"><div class="kpi-label">${esc(l)}</div><div class="kpi-val" style="${col ? 'color:' + col : ''}">${esc(v)}</div><div class="kpi-sub">${esc(s)}</div></div>`).join('');
 
   cachedIntuneEndpoints = ov.endpoints || [];
