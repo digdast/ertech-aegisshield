@@ -36,6 +36,7 @@ from agent.ransomware_shield import (
     VelocityEntropyGuard,
 )
 from agent import intune_ops, linux_security, macos_security, windows_security
+from agent.miner_allowlist import is_authorized_miner_path, is_path_excluded
 from agent.proc_utils import run_hidden
 
 
@@ -120,6 +121,16 @@ class AegisAgent:
                 return socket.gethostbyname(socket.gethostname())
             except Exception:
                 return "127.0.0.1"
+
+    def _excluded_paths(self) -> list[str]:
+        pol = self.policy or {}
+        raw = pol.get("excluded_paths") or pol.get("excluded_paths_json") or []
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw)
+            except Exception:
+                return []
+        return [str(x) for x in raw if x] if isinstance(raw, list) else []
 
     def _headers(self) -> dict[str, str]:
         return {
@@ -218,10 +229,14 @@ class AegisAgent:
 
         files_scanned = 0
         bytes_scanned = 0
+        excluded_paths = self._excluded_paths()
         total = max(1, len(files))
         marks = {max(1, total // 3), max(1, (2 * total) // 3)}
         for idx, fp in enumerate(files, start=1):
             try:
+                if is_path_excluded(fp, excluded_paths):
+                    continue
+                is_miner_file = is_authorized_miner_path(fp, excluded_paths)
                 st = fp.stat()
                 if st.st_size > 10 * 1024 * 1024:
                     continue
@@ -251,6 +266,11 @@ class AegisAgent:
                     if should_regex:
                         text = data[:262_144].decode("latin-1", errors="ignore")
                         for meta, regex in self._compiled_sigs:
+                            if is_miner_file and (
+                                meta.get("category") == "cryptominer"
+                                or str(meta.get("id", "")).startswith("SIG-MINER-")
+                            ):
+                                continue
                             ftypes = meta.get("file_types") or []
                             if ftypes and "*" not in ftypes and ext not in [ft.lower() for ft in ftypes]:
                                 continue
@@ -426,7 +446,7 @@ class AegisAgent:
             if action == "persistence_sweep":
                 _prog(30, "Auditing startup Run keys, scheduled tasks, and running processes...")
                 items = windows_security.collect_persistence_items() if os.name == "nt" else []
-                procs = scan_running_processes()
+                procs = scan_running_processes(excluded_paths=self._excluded_paths())
                 for p in procs:
                     try:
                         self.report_threat(p)
@@ -646,7 +666,7 @@ class AegisAgent:
         hb = self.send_heartbeat()
         canary_hits = self.canary.check() + self.canary_grid.verify()
         sabotage_hits = self.sabotage_guard.scan_processes()
-        proc_hits = scan_running_processes()
+        proc_hits = scan_running_processes(excluded_paths=self._excluded_paths())
         # Autonomous kill-switch for verified high-confidence pre-encryption sabotage
         for sh in sabotage_hits:
             if sh.get("confidence", 0) >= 92 and sh.get("pid"):

@@ -121,5 +121,5 @@ def test_analytics_charts_and_redesigned_dashboard(tmp_path):
         vlan_99 = [v for v in data["vlan_exposure"] if v["vlan_tag"] == 99]
         assert vlan_99 and vlan_99[0]["hosts"] == 1 and vlan_99[0]["open_ports"] == 2 and vlan_99[0]["risks"] == 1
 
-        # Verify healthz reports 3.9.0
-        assert client.get("/healthz").json()["version"] == "3.9.0"
+        # Verify healthz reports current version
+        assert client.get("/healthz").json()["version"] == config.APP_VERSION

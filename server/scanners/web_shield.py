@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from agent.miner_allowlist import AUTHORIZED_MINING_DOMAINS
 from server.activity import activity_tracker
 from server.database import db_conn, new_id, utcnow
 from server.ws_manager import ws_manager
@@ -42,7 +43,7 @@ PROTECTED_SAFE_DOMAINS = frozenset(
         "amazon.com",
         "amazonaws.com",
     }
-)
+) | AUTHORIZED_MINING_DOMAINS
 
 
 def is_protected_domain(domain: str) -> bool:

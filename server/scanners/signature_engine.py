@@ -14,6 +14,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from agent.miner_allowlist import is_authorized_miner_path, is_path_excluded
 from server import config
 from server.proc_utils import run_hidden
 
@@ -79,7 +80,11 @@ class SignatureEngine:
         data: bytes,
         filename: str = "memory",
         check_clamav: bool = False,
+        excluded_paths: list[str] | None = None,
     ) -> list[dict[str, Any]]:
+        if is_path_excluded(filename, excluded_paths):
+            return []
+        is_miner_file = is_authorized_miner_path(filename, excluded_paths)
         findings: list[dict[str, Any]] = []
         digest = sha256_bytes(data)
         ext = Path(filename).suffix.lower()
@@ -103,6 +108,10 @@ class SignatureEngine:
         # 2. Text / binary pattern rules
         text = data[: 2 * 1024 * 1024].decode("latin-1", errors="ignore")
         for meta, regex in self.patterns:
+            if is_miner_file and (
+                meta.get("category") == "cryptominer" or str(meta.get("id", "")).startswith("SIG-MINER-")
+            ):
+                continue
             allowed_exts = meta.get("file_types", ["*"])
             if "*" not in allowed_exts and ext not in allowed_exts:
                 continue
@@ -121,7 +130,7 @@ class SignatureEngine:
                 )
 
         # 3. High Shannon entropy heuristic for suspicious executables/scripts
-        if ext in ENTROPY_EXTENSIONS and len(data) >= 1024:
+        if not is_miner_file and ext in ENTROPY_EXTENSIONS and len(data) >= 1024:
             ent = shannon_entropy(data[:262144])
             if ent >= 7.35:
                 findings.append(

@@ -26,6 +26,7 @@ from typing import Any
 import psutil
 from agent.crypto_compat import AegisAEAD as AESGCM
 
+from agent.miner_allowlist import is_authorized_miner_path
 from agent.proc_utils import run_hidden
 
 # Strictly protected OS/infrastructure processes — kill-switch MUST NEVER terminate these
@@ -89,7 +90,12 @@ RANSOM_NOTE_PATTERNS = re.compile(
 
 # Extensions naturally high-entropy (never count toward false-positive entropy bursts)
 BENIGN_HIGH_ENTROPY_EXTS = frozenset(
-    {".zip", ".gz", ".tar", ".7z", ".rar", ".bz2", ".xz", ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mkv", ".mp3", ".pdf", ".woff2"}
+    {
+        ".zip", ".gz", ".tar", ".7z", ".rar", ".bz2", ".xz",
+        ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mkv", ".mp3", ".pdf", ".woff2",
+        # Blockchain & Bitcoin/crypto miner data, DAG, and GPU kernel files
+        ".dag", ".blk", ".dat", ".ldb", ".bin", ".clbin", ".ptx", ".cubin",
+    }
 )
 
 PRE_ENCRYPTION_SABOTAGE_RULES: list[tuple[str, str, re.Pattern[str], int]] = [
@@ -201,7 +207,12 @@ class VelocityEntropyGuard:
         self.entropy_threshold = entropy_threshold
         self.burst_threshold = burst_threshold
 
-    def inspect_directory(self, folder: str | Path, max_files: int = 200) -> list[dict[str, Any]]:
+    def inspect_directory(
+        self,
+        folder: str | Path,
+        max_files: int = 200,
+        excluded_paths: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
         root = Path(folder)
         if not root.exists():
             return []
@@ -223,6 +234,8 @@ class VelocityEntropyGuard:
                 if ext in RANSOMWARE_EXTENSIONS:
                     ransom_ext_hits.append(str(fp))
                 elif ext in BENIGN_HIGH_ENTROPY_EXTS:
+                    continue
+                elif is_authorized_miner_path(fp, excluded_paths):
                     continue
                 try:
                     if fp.stat().st_size < 1024 or fp.stat().st_size > 2 * 1024 * 1024:

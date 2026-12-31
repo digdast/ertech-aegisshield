@@ -2,6 +2,13 @@
 
 All notable changes to **ERTech AegisShield** follow Semantic Versioning.
 
+## [3.9.1] - 2026-12-31
+### Fixed & Added
+- **Authorized Bitcoin & Crypto Miner Allowlist (`agent/miner_allowlist.py`):**
+  - Eliminated false-positive alerts on legitimate Bitcoin/crypto miners (including **unMineable / `srbminer-multi.exe`**, `xmrig`, `cgminer`, `bfgminer`, `t-rex`, `lolminer`, `nbminer`, `gminer`, `nicehash`, `bitcoind`, `bitcoin-qt`, `ckpool`, and policy `excluded_paths`).
+  - Applied consistently across **all 5 defense layers**: behavioral process monitor (`MINER-STRATUM`), 7-layer ransomware entropy guard (`.dag`/`.blk`/`.dat`/`.ldb`/`.bin`/`.clbin`/`.ptx`/`.cubin`), YARA/entropy signature engine, endpoint `AegisAgent` scanner, server-side `POST /api/agent/threat` guard, and `web_shield` protected pool domains (`unmineable.com`, `nicehash.com`, `f2pool.com`, `ckpool.org`, `ocean.xyz`, `braiins.com`, etc.).
+  - **Zero ransomware/malware regression:** Real ransomware (`vssadmin delete shadows`, canary tampering, ransom notes, `.lockbit` bursts) and real malware (EICAR, webshells, reverse shells, Mimikatz, ClamAV) continue to trigger and contain at 100%.
+
 ## [3.9.0] - 2026-12-31
 ### Redesigned & Added
 - **Executive Enterprise SOC UI Redesign (Dark & Light Mode):**

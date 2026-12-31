@@ -294,8 +294,43 @@ async def report_threat(
     background_tasks: BackgroundTasks,
     agent: dict[str, Any] = Depends(get_current_agent),
 ) -> dict[str, Any]:
+    from agent.miner_allowlist import (
+        is_authorized_miner_path,
+        is_authorized_miner_process,
+        is_miner_or_entropy_rule,
+    )
+
     org_id = agent["org_id"]
     ep_id = agent["id"]
+    excluded_paths: list[str] = []
+    if agent.get("policy_id"):
+        with db_conn() as conn:
+            pol_row = conn.execute(
+                "SELECT excluded_paths_json FROM policies WHERE id = ?",
+                (agent["policy_id"],),
+            ).fetchone()
+        if pol_row and pol_row["excluded_paths_json"]:
+            try:
+                parsed = json.loads(pol_row["excluded_paths_json"])
+                if isinstance(parsed, list):
+                    excluded_paths = [str(x) for x in parsed if x]
+            except Exception:
+                excluded_paths = []
+
+    details = body.details or {}
+    rule_id = str(details.get("rule_id") or "")
+    cmdline = str(details.get("cmdline") or "")
+    if is_miner_or_entropy_rule(rule_id, body.category, body.title) and (
+        is_authorized_miner_process(body.process_name, body.file_path, cmdline, excluded_paths)
+        or is_authorized_miner_path(body.file_path, excluded_paths)
+    ):
+        return {
+            "id": "ignored_authorized_miner",
+            "status": "allowed_miner",
+            "ignored": True,
+            "reason": "Authorized Bitcoin/crypto miner allowlisted",
+        }
+
     tid = new_id("thr")
     now = utcnow()
     with db_conn() as conn:

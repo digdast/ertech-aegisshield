@@ -45,7 +45,7 @@ def test_secops_secadmin_drive_100_rollback_and_learn(tmp_path):
             oid = conn.execute("SELECT id FROM organizations LIMIT 1").fetchone()["id"]
             conn.execute("UPDATE endpoints SET posture_score = 72, risk_score = 28, status = 'at_risk' WHERE id = ?", (ep_id,))
             conn.execute("UPDATE ids_rules SET enabled = 0 WHERE org_id = ? AND sid = 9001001", (oid,))
-            conn.execute("UPDATE playbooks SET enabled = 0 WHERE org_id = ? LIMIT 1", (oid,))
+            conn.execute("UPDATE playbooks SET enabled = 0 WHERE id IN (SELECT id FROM playbooks WHERE org_id = ? LIMIT 1)", (oid,))
             conn.execute("UPDATE policies SET auto_quarantine = 0 WHERE org_id = ?", (oid,))
             conn.execute("UPDATE email_alert_configs SET enabled = 0 WHERE org_id = ?", (oid,))
             thr_id = new_id("thr")

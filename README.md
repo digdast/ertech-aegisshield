@@ -6,12 +6,12 @@
 
 <br/>
 
-[![Version](https://img.shields.io/badge/VERSION-v3.9.0-22c55e?style=for-the-badge&labelColor=05080f)](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.9.0)
-[![All Releases](https://img.shields.io/badge/RELEASES-14%20VERSIONS-06b6d4?style=for-the-badge&labelColor=05080f)](https://github.com/digdast/ertech-aegisshield/releases)
+[![Version](https://img.shields.io/badge/VERSION-v3.9.1-22c55e?style=for-the-badge&labelColor=05080f)](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.9.1)
+[![All Releases](https://img.shields.io/badge/RELEASES-15%20VERSIONS-06b6d4?style=for-the-badge&labelColor=05080f)](https://github.com/digdast/ertech-aegisshield/releases)
 [![Release Date](https://img.shields.io/badge/RELEASED-2026--12--31-06b6d4?style=for-the-badge&labelColor=05080f)](CHANGELOG.md)
 [![Live Site](https://img.shields.io/badge/LIVE-security.ertechlab.com-22c55e?style=for-the-badge&labelColor=05080f)](https://security.ertechlab.com)
 [![CI & Release](https://img.shields.io/github/actions/workflow/status/digdast/ertech-aegisshield/ci-release.yml?style=for-the-badge&label=CI%20%26%20RELEASE&labelColor=05080f&color=22c55e)](https://github.com/digdast/ertech-aegisshield/actions)
-[![Tests](https://img.shields.io/badge/PYTEST-46%2F46%20PASSING-22c55e?style=for-the-badge&labelColor=05080f)](tests/)
+[![Tests](https://img.shields.io/badge/PYTEST-49%2F49%20PASSING-22c55e?style=for-the-badge&labelColor=05080f)](tests/)
 [![Platforms](https://img.shields.io/badge/PLATFORMS-8%20OS%20TARGETS-06b6d4?style=for-the-badge&labelColor=05080f)](#all-os-1-click-install--clean-uninstall-matrix)
 [![Windows](https://img.shields.io/badge/WINDOWS-ZERO%20POPUPS-a78bfa?style=for-the-badge&labelColor=05080f)](#architecture-overview)
 [![License](https://img.shields.io/badge/LICENSE-MIT-94a3b8?style=for-the-badge&labelColor=05080f)](LICENSE)
@@ -19,7 +19,7 @@
 <br/>
 
 **[Live Portal](https://security.ertechlab.com)** &nbsp;·&nbsp;
-**[All Releases (14)](https://github.com/digdast/ertech-aegisshield/releases)** &nbsp;·&nbsp;
+**[All Releases (15)](https://github.com/digdast/ertech-aegisshield/releases)** &nbsp;·&nbsp;
 **[Changelog](CHANGELOG.md)** &nbsp;·&nbsp;
 **[Version History](#version-history--changelog)** &nbsp;·&nbsp;
 **[Architecture](#architecture-overview)** &nbsp;·&nbsp;
@@ -260,11 +260,12 @@ pyinstaller --onefile --noconsole --name aegis-agent agent/aegis_agent.py
 
 ## Version History & Changelog
 
-GitHub's sidebar only previews the **Latest** release (`v3.9.0`) by default — **all 14 versions** with full release notes and Git tags are available under **[GitHub Releases](https://github.com/digdast/ertech-aegisshield/releases)** and **[CHANGELOG.md](CHANGELOG.md)**:
+GitHub's sidebar only previews the **Latest** release (`v3.9.1`) by default — **all 15 versions** with full release notes and Git tags are available under **[GitHub Releases](https://github.com/digdast/ertech-aegisshield/releases)** and **[CHANGELOG.md](CHANGELOG.md)**:
 
 | Version | Date | Highlights |
 | :--- | :---: | :--- |
-| **[`v3.9.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.9.0)** *(Latest)* | 2026-12-31 | Executive SOC UI redesign (Light & Dark), single brand lockup, monochrome SVG nav icons, 6+ live interactive retina Canvas/SVG analytics charts (`/api/analytics/charts`) |
+| **[`v3.9.1`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.9.1)** *(Latest)* | 2026-12-31 | Authorized Bitcoin & crypto miner allowlist (`unMineable`, `srbminer-multi`, `xmrig`, `cgminer`, `bitcoind`, pool domains & `.dag`/`.blk`/`.dat` entropy) across all 5 defense layers with zero ransomware regression |
+| **[`v3.9.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.9.0)** | 2026-12-31 | Executive SOC UI redesign (Light & Dark), single brand lockup, monochrome SVG nav icons, 6+ live interactive retina Canvas/SVG analytics charts (`/api/analytics/charts`) |
 | **[`v3.8.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.8.0)** | 2026-12-31 | Autonomous `SECOPS` & `SECADMIN` AI agents, 1-click Drive Fabric to 100%, before/after diff audit with lossless rollback & `/learn` Knowledge Brain (20 lessons) |
 | **[`v3.7.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.7.0)** | 2026-12-31 | Cloudflare Edge + L7 app WAF hardening, brute-force lockout, LXC 9003 `nftables` + SSH lockdown & live critical email alerts via Cloudflare Worker |
 | **[`v3.6.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.6.0)** | 2026-12-31 | Autonomous Remediation Agent (`FixForge`), 17 per-OS script repo, Intune-class software deployment (20 apps) & live WebSocket unified log viewer |

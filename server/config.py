@@ -39,7 +39,7 @@ INSTALLERS_DIR = BASE_DIR / "installers"
 PACKAGES_DIR = BASE_DIR / "dist" / "packages"
 
 APP_NAME = "ERTech AegisShield"
-APP_VERSION = "3.9.0"
+APP_VERSION = "3.9.1"
 APP_RELEASE_DATE = os.getenv("AEGIS_RELEASE_DATE", "2026-12-31")
 ENDPOINT_OFFLINE_SEC = int(os.getenv("AEGIS_ENDPOINT_OFFLINE_SEC", "90"))
 HIDE_DOCS = os.getenv("AEGIS_HIDE_DOCS", "false").lower() in ("1", "true", "yes")

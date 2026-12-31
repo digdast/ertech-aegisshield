@@ -10,6 +10,7 @@ from typing import Any
 
 import psutil
 
+from agent.miner_allowlist import is_authorized_miner_process, is_path_excluded
 from agent.proc_utils import run_hidden
 
 SUSPICIOUS_PARENT_CHILD = {
@@ -81,7 +82,10 @@ class RansomwareCanary:
         return alerts
 
 
-def scan_running_processes() -> list[dict[str, Any]]:
+def scan_running_processes(
+    excluded_paths: list[str] | None = None,
+    allow_authorized_miners: bool = True,
+) -> list[dict[str, Any]]:
     """Inspect live process tree for suspicious LOLBin chains and command lines."""
     findings: list[dict[str, Any]] = []
     for proc in psutil.process_iter(["pid", "ppid", "name", "cmdline", "exe", "cpu_percent"]):
@@ -116,6 +120,11 @@ def scan_running_processes() -> list[dict[str, Any]]:
             if cmdline:
                 for rule_id, title, regex, sev in SUSPICIOUS_CMDLINE_PATTERNS:
                     if regex.search(cmdline):
+                        if rule_id == "MINER-STRATUM" and (
+                            (allow_authorized_miners and is_authorized_miner_process(name, exe, cmdline, excluded_paths))
+                            or is_path_excluded(exe, excluded_paths)
+                        ):
+                            break
                         findings.append(
                             {
                                 "engine": "behavioral",
