@@ -89,6 +89,9 @@
           <a class="btn btn-sm" href="/wiki" target="_blank" data-tip="Open the complete 15-chapter searchable User Guide, Setup Manual, Pi-hole Guide, and API Wiki.">
             &#128214; Wiki
           </a>
+          <button type="button" class="btn-byte-top" onclick="window.toggleByteAssistant && window.toggleByteAssistant()" data-tip="Summon Byte — your quirky AI security sidekick for live suggestions, decision advice, and suite help (Alt+A).">
+            <img src="/static/byte-avatar.png" alt="Byte" /> Ask Byte
+          </button>
           <div class="help-menu-wrap" id="help-menu-wrap">
             <button type="button" class="btn btn-sm" id="btn-help-menu" aria-haspopup="true" aria-expanded="false" data-tip="Help, documentation, keyboard shortcuts, and About version &amp; release date.">
               &#10067; Help &#9662;
@@ -858,5 +861,6 @@
 
   <div class="toast" id="toast"></div>
   <script src="/static/js/dashboard.js"></script>
+  <script src="/static/js/byte_assistant.js" data-mode="dashboard"></script>
 </body>
 </html>

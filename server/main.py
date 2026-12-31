@@ -15,7 +15,7 @@ from fastapi.templating import Jinja2Templates
 
 from server import config
 from server.ai_teams.scheduler import ai_scheduler_loop
-from server.api import agent_routes, ai_routes, auth_routes, installer_routes, ransomware_routes, relay_routes, saas_routes, soc_routes, webshield_routes
+from server.api import agent_routes, ai_routes, assistant_routes, auth_routes, installer_routes, ransomware_routes, relay_routes, saas_routes, soc_routes, webshield_routes
 from server.auth import authenticate_websocket
 from server.database import db_conn, init_db
 from server.scanners.ids_engine import ids_engine
@@ -92,6 +92,7 @@ app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static
 app.include_router(auth_routes.router)
 app.include_router(agent_routes.router)
 app.include_router(ai_routes.router)
+app.include_router(assistant_routes.router)
 app.include_router(ransomware_routes.router)
 app.include_router(relay_routes.router)
 app.include_router(saas_routes.router)

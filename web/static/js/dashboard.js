@@ -93,6 +93,7 @@ function switchView(view) {
     sec.classList.toggle('active', sec.id === `view-${view}`);
   });
   document.getElementById('page-title').textContent = VIEW_TITLES[view] || view;
+  if (window.onByteViewChange) window.onByteViewChange(view);
   loadCurrentView();
 }
 
@@ -1719,6 +1720,7 @@ function initCommandPalette() {
     { label: 'Action: Scrape Live CISA KEV / OSV / Abuse.ch CVEs', hint: 'RUN', run: () => { switchView('ai_teams'); setTimeout(() => document.getElementById('btn-run-team2')?.click(), 80); } },
     { label: 'Action: Test EICAR Antivirus Detection', hint: 'RUN', run: () => { switchView('threats'); setTimeout(() => document.getElementById('btn-test-eicar')?.click(), 80); } },
     { label: 'Action: Toggle Live Work Console', hint: 'UI', run: () => setWorkDockOpen(document.getElementById('work-dock').classList.contains('collapsed')) },
+    { label: 'Ask Byte — AI Security Guardian (Alt+A)', hint: 'AI', run: () => window.toggleByteAssistant && window.toggleByteAssistant() },
     { label: 'Help: About ERTech AegisShield (Version & Date)', hint: 'ABOUT', run: () => openAboutModal() },
     { label: 'Open Complete User Guide & Wiki (/wiki)', hint: 'DOCS', run: () => window.open('/wiki', '_blank') },
     { label: 'Open GitHub Releases & All-OS Installers', hint: 'EXT', run: () => window.open('https://github.com/digdast/ertech-aegisshield/releases', '_blank') },

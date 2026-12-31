@@ -35,6 +35,7 @@ AI_QA_INTERVAL_SEC = int(os.getenv("AEGIS_AI_QA_INTERVAL_SEC", "900"))
 AI_INTEL_INTERVAL_SEC = int(os.getenv("AEGIS_AI_INTEL_INTERVAL_SEC", "1800"))
 AI_OLLAMA_URL = os.getenv("AEGIS_OLLAMA_URL", "http://192.168.0.17:11434").rstrip("/")
 AI_OLLAMA_MODEL = os.getenv("AEGIS_OLLAMA_MODEL", "qwen3-coder:30b")
+ASSISTANT_OLLAMA_ENABLED = os.getenv("AEGIS_ASSISTANT_OLLAMA_ENABLED", "true").lower() in ("1", "true", "yes")
 
 PLAN_TIERS: dict[str, dict] = {
     "free": {
