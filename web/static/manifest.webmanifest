@@ -1,0 +1,23 @@
+{
+  "name": "ERTech AegisShield",
+  "short_name": "AegisShield",
+  "description": "Unified Endpoint AV/EDR, GravityZone-Class MDM, 7-Layer Anti-Ransomware, Web & Pi-hole DNS Shield, IDS & Cross-VLAN Fabric by ERTechLab.",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "theme_color": "#05080f",
+  "background_color": "#05080f",
+  "icons": [
+    {
+      "src": "/static/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

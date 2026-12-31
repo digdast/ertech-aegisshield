@@ -5,9 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{{ app_name }} — SOC &amp; MDM Command Center</title>
   <link rel="icon" href="/static/favicon.ico" sizes="any" />
-  <link rel="icon" type="image/svg+xml" href="/static/logo-icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/static/aegisshield-icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png" />
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
+  <link rel="manifest" href="/static/manifest.webmanifest" />
+  <meta name="theme-color" content="#05080f" />
   <link rel="stylesheet" href="/static/css/aegis.css" />
 </head>
 <body>
@@ -15,8 +17,8 @@
   <div id="auth-overlay" class="auth-overlay" style="display:none;">
     <div class="glass auth-card">
       <div style="text-align:center; margin-bottom:14px;">
-        <img src="/static/ertechlab-logo.svg" alt="ERTechLab" height="36" />
-        <h2 style="margin-top:10px; font-size:1.25rem;">AegisShield Command Center</h2>
+        <img src="/static/aegisshield-logo.svg" alt="AegisShield by ERTechLab" height="46" />
+        <h2 style="margin-top:10px; font-size:1.25rem;">SOC &amp; MDM Command Center</h2>
         <p style="color:var(--muted); font-size:0.84rem;">Multi-tenant SOC, MDM, IDS &amp; Cross-VLAN Defense</p>
       </div>
       <div class="auth-tabs">
@@ -50,8 +52,8 @@
   <div class="app-shell">
     <aside class="sidebar">
       <a class="brand" href="/">
-        <img src="/static/logo-icon.svg" alt="" width="24" height="24" />
-        <img class="wordmark" src="/static/ertechlab-logo.svg" alt="ERTechLab" />
+        <img src="/static/aegisshield-icon.png" alt="AegisShield" width="32" height="32" style="border-radius:8px;" />
+        <img class="wordmark" src="/static/aegisshield-logo.svg" alt="AegisShield by ERTechLab" style="height:32px;" />
       </a>
       <button class="nav-item active" data-view="overview" data-tip="Overall 0-100 Security Fabric score, live KPIs, quick actions, and real-time WebSocket SOC event stream."><span>&#128202;</span><span class="nav-label">Security Fabric</span></button>
       <button class="nav-item" data-view="endpoints" data-tip="GravityZone-style MDM fleet console: inspect Defender/Firewall/OS posture and send remote scans, sweeps, or host isolation."><span>&#128187;</span><span class="nav-label">Endpoints &amp; MDM</span></button>
@@ -793,9 +795,12 @@
       <div style="display:flex; justify-content:flex-end; margin-bottom:-8px;">
         <button type="button" class="btn btn-sm" onclick="closeAboutModal()" aria-label="Close About dialog">&times;</button>
       </div>
-      <img src="/static/ertechlab-logo.svg" alt="ERTechLab" height="38" style="margin-bottom:10px;" />
-      <h3 style="font-size:1.25rem; margin-bottom:4px;">{{ app_name }}</h3>
+      <img src="/static/aegisshield-logo.svg" alt="AegisShield by ERTechLab" height="52" style="margin-bottom:10px;" />
+      <h3 style="font-size:1.18rem; margin-bottom:4px;">{{ app_name }}</h3>
       <p style="font-size:0.82rem; color:var(--muted); margin-bottom:16px;">Unified Endpoint AV/EDR, MDM, 7-Layer Anti-Ransomware, Web &amp; DNS Shield, IDS &amp; Cross-VLAN Fabric</p>
+      <div style="margin-bottom:12px; opacity:0.85; font-size:0.72rem; color:var(--dim);">
+        Powered by <img src="/static/ertechlab-logo.svg" alt="ERTechLab" height="16" style="vertical-align:middle; margin-left:4px;" />
+      </div>
       <div class="help-about-card" style="text-align:left; font-size:0.85rem; margin-bottom:16px;">
         <div style="display:flex; justify-content:space-between; padding:4px 0;"><span>Version</span><strong class="mono" style="color:#86efac;">v{{ version }}</strong></div>
         <div style="display:flex; justify-content:space-between; padding:4px 0; border-top:1px solid var(--border);"><span>Release Date</span><strong class="mono">{{ release_date }}</strong></div>

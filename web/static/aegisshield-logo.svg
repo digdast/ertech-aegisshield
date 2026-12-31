@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 470 112" width="470" height="112" role="img" aria-label="AegisShield by ERTechLab">
+  <defs>
+    <radialGradient id="lsBg" cx="50%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#0f2f24"/>
+      <stop offset="60%" stop-color="#08121f"/>
+      <stop offset="100%" stop-color="#05080f"/>
+    </radialGradient>
+    <linearGradient id="lsRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="52%" stop-color="#06b6d4"/>
+      <stop offset="100%" stop-color="#22c55e"/>
+    </linearGradient>
+    <linearGradient id="lsBody" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#111d30"/>
+      <stop offset="100%" stop-color="#060c17"/>
+    </linearGradient>
+    <linearGradient id="lsChv" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff7a33"/>
+      <stop offset="100%" stop-color="#ff4d12"/>
+    </linearGradient>
+    <clipPath id="lsClip">
+      <path d="M52 13 L86 24 C86 55 74 78 52 93 C30 78 18 55 18 24 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Merged Security Icon -->
+  <g transform="translate(6, 4)">
+    <rect x="0" y="0" width="104" height="104" rx="22" fill="url(#lsBg)" stroke="rgba(148,163,184,0.22)" stroke-width="1.5"/>
+    <path d="M52 9 L90 22 C90 57 77 82 52 97 C27 82 14 57 14 22 Z" fill="url(#lsRim)"/>
+    <path d="M52 13 L86 24 C86 55 74 78 52 93 C30 78 18 55 18 24 Z" fill="url(#lsBody)"/>
+    <g clip-path="url(#lsClip)">
+      <circle cx="52" cy="54" r="30" fill="none" stroke="#22c55e" stroke-opacity="0.24" stroke-width="1.2"/>
+      <circle cx="52" cy="54" r="20" fill="none" stroke="#06b6d4" stroke-opacity="0.32" stroke-width="1.2"/>
+      <line x1="52" y1="54" x2="78" y2="29" stroke="#22c55e" stroke-opacity="0.7" stroke-width="1.4"/>
+    </g>
+    <circle cx="42" cy="23" r="2.2" fill="#ef4444"/>
+    <circle cx="52" cy="21" r="2.2" fill="#f59e0b"/>
+    <circle cx="62" cy="23" r="2.2" fill="#22c55e"/>
+    <path d="M32 42 L51 54 L32 66 L39 66 L58 54 L39 42 Z" fill="url(#lsChv)"/>
+    <rect x="53" y="61" width="20" height="5.5" rx="2.75" fill="#22c55e"/>
+  </g>
+
+  <!-- Standalone Product Wordmark -->
+  <text x="128" y="62" font-family="'Inter', 'Segoe UI', system-ui, sans-serif" font-size="44" font-weight="800" letter-spacing="-1" fill="#F1F5F9">AEGIS<tspan fill="#22C55E">SHIELD</tspan></text>
+  <text x="130" y="88" font-family="'JetBrains Mono', 'Fira Code', Consolas, monospace" font-size="14" font-weight="700" letter-spacing="2.8" fill="#67E8F9">BY <tspan fill="#FF6B2B">ERTECH</tspan><tspan fill="#22C55E">LAB</tspan>  ·  CYBER DEFENSE</text>
+</svg>

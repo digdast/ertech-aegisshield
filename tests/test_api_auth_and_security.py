@@ -40,8 +40,10 @@ def test_public_branding_and_adsense(client: TestClient):
     landing = client.get("/")
     assert landing.status_code == 200
     assert "ca-pub-1596056523034714" in landing.text
+    assert "aegisshield-logo.svg" in landing.text
     assert "ertechlab-logo.svg" in landing.text
     assert "favicon.ico" in landing.text
+    assert "manifest.webmanifest" in landing.text
     assert "adsbygoogle" in landing.text
 
     csp = landing.headers.get("Content-Security-Policy", "")
@@ -49,10 +51,22 @@ def test_public_branding_and_adsense(client: TestClient):
 
     dash = client.get("/dashboard")
     assert dash.status_code == 200
+    assert "aegisshield-logo.svg" in dash.text
     assert "ertechlab-logo.svg" in dash.text
     assert "favicon.ico" in dash.text
 
-    for asset in ("favicon.ico", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "ertechlab-logo.svg", "logo-icon.svg"):
+    for asset in (
+        "favicon.ico",
+        "apple-touch-icon.png",
+        "icon-192.png",
+        "icon-512.png",
+        "aegisshield-icon.png",
+        "aegisshield-icon.svg",
+        "aegisshield-logo.svg",
+        "manifest.webmanifest",
+        "ertechlab-logo.svg",
+        "logo-icon.svg",
+    ):
         res = client.get(f"/static/{asset}")
         assert res.status_code == 200, f"Missing asset: {asset}"
         assert len(res.content) > 100

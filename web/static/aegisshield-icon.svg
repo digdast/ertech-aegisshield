@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="AegisShield by ERTechLab icon">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#0f2f24"/>
+      <stop offset="55%" stop-color="#08121f"/>
+      <stop offset="100%" stop-color="#05080f"/>
+    </radialGradient>
+    <linearGradient id="shieldRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="52%" stop-color="#06b6d4"/>
+      <stop offset="100%" stop-color="#22c55e"/>
+    </linearGradient>
+    <linearGradient id="shieldBody" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#111d30"/>
+      <stop offset="100%" stop-color="#060c17"/>
+    </linearGradient>
+    <linearGradient id="chevronGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff7a33"/>
+      <stop offset="100%" stop-color="#ff4d12"/>
+    </linearGradient>
+    <linearGradient id="radarSweep" x1="50%" y1="50%" x2="92%" y2="20%">
+      <stop offset="0%" stop-color="#22c55e" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.0"/>
+    </linearGradient>
+    <clipPath id="shieldClip">
+      <path d="M64 14 L106 28 C106 67 92 94 64 112 C36 94 22 67 22 28 Z"/>
+    </clipPath>
+  </defs>
+
+  <rect width="128" height="128" rx="28" fill="url(#bgGlow)"/>
+
+  <!-- Outer Shield Rim -->
+  <path d="M64 10 L110 25 C110 68 95 98 64 117 C33 98 18 68 18 25 Z" fill="url(#shieldRim)"/>
+  <path d="M64 14 L106 28 C106 67 92 94 64 112 C36 94 22 67 22 28 Z" fill="url(#shieldBody)"/>
+
+  <!-- Inner Radar Rings & Sweep (ERTechLab DNA) -->
+  <g clip-path="url(#shieldClip)">
+    <circle cx="64" cy="64" r="38" fill="none" stroke="#22c55e" stroke-opacity="0.22" stroke-width="1.2"/>
+    <circle cx="64" cy="64" r="27" fill="none" stroke="#06b6d4" stroke-opacity="0.28" stroke-width="1.2"/>
+    <circle cx="64" cy="64" r="16" fill="none" stroke="#22c55e" stroke-opacity="0.34" stroke-width="1.2"/>
+    <path d="M64 64 L96 34 A44 44 0 0 1 106 64 Z" fill="url(#radarSweep)"/>
+    <line x1="64" y1="64" x2="96" y2="34" stroke="#22c55e" stroke-opacity="0.65" stroke-width="1.4"/>
+  </g>
+
+  <!-- 3 Micro Terminal Status Dots (ERTechLab Terminal DNA) -->
+  <circle cx="52" cy="27" r="2.7" fill="#ef4444"/>
+  <circle cx="64" cy="25" r="2.7" fill="#f59e0b"/>
+  <circle cx="76" cy="27" r="2.7" fill="#22c55e"/>
+
+  <!-- Heroic Merged Glyph: Neon-Orange Speed Chevron '>' + Emerald Bar '_' -->
+  <path d="M39 50 L62 65 L39 80 L47 80 L70 65 L47 50 Z" fill="url(#chevronGrad)"/>
+  <rect x="65" y="74" width="24" height="7" rx="3.5" fill="#22c55e"/>
+</svg>

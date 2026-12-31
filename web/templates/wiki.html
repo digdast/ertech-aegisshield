@@ -6,9 +6,12 @@
   <title>{{ app_name }} v{{ version }} — Complete Wiki &amp; User Guide</title>
   <meta name="description" content="Complete user manual, setup guide, API reference, and troubleshooting wiki for ERTech AegisShield — Unified Endpoint Security, MDM, Ransomware Shield, Web & DNS Shield, IDS, Cross-VLAN Scanner, Private Relays, and Autonomous AI Teams." />
   <link rel="icon" href="/static/favicon.ico" sizes="any" />
-  <link rel="icon" type="image/svg+xml" href="/static/logo-icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/static/aegisshield-icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png" />
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
+  <link rel="manifest" href="/static/manifest.webmanifest" />
+  <meta name="theme-color" content="#05080f" />
+  <meta property="og:image" content="/static/aegisshield-icon.png" />
   <link rel="stylesheet" href="/static/css/aegis.css" />
   <!-- Mandatory Google AdSense Auto-Ads -->
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense_client }}" crossorigin="anonymous"></script>
@@ -36,7 +39,7 @@
 <body>
   <header class="site-nav">
     <a class="brand" href="/">
-      <img class="wordmark" src="/static/ertechlab-logo.svg" alt="ERTechLab" />
+      <img class="wordmark" src="/static/aegisshield-logo.svg" alt="AegisShield by ERTechLab" style="height:40px;" />
       <span class="suite-pill">Wiki v{{ version }}</span>
     </a>
     <div class="wiki-search-wrap">
@@ -254,8 +257,8 @@ pyinstaller --onefile --noconsole --name aegis-agent agent/aegis_agent.py</div><
   </div>
 
   <footer style="border-top:1px solid var(--border); padding:24px; text-align:center; color:var(--dim); font-size:0.82rem;">
-    <img src="/static/logo-icon.svg" alt="ERTechLab" width="20" height="20" style="vertical-align:middle; margin-right:6px;" />
-    <strong>ERTechLab AegisShield v{{ version }} Wiki</strong> — <a href="/">Portal</a> · <a href="/dashboard">SOC Console</a> · <a href="/api/docs">OpenAPI</a>
+    <img src="/static/aegisshield-icon.png" alt="AegisShield" width="22" height="22" style="vertical-align:middle; margin-right:6px; border-radius:6px;" />
+    <strong>AegisShield v{{ version }} Wiki</strong> by <img src="/static/ertechlab-logo.svg" alt="ERTechLab" height="16" style="vertical-align:middle; margin:0 4px;" /> — <a href="/">Portal</a> · <a href="/dashboard">SOC Console</a> · <a href="/api/docs">OpenAPI</a>
   </footer>
 
   <script>

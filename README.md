@@ -36,6 +36,16 @@
 
 ---
 
+## Brand Identity
+
+<div align="center">
+  <img src="docs/assets/brand-showcase.png" alt="AegisShield by ERTechLab — Standalone Brand Identity & Merged Security Icon" width="100%" />
+</div>
+
+A distinct, unmistakable product crest fusing **ERTechLab's emerald radar sweep**, **terminal `>_` status dots**, and **neon-orange aerodynamic chevron** into one faceted obsidian-and-glass cybersecurity shield — scaling crisply from `16×16` favicon to full-bleed `512×512` PWA & GitHub display.
+
+---
+
 ## Architecture Overview
 
 <div align="center">
