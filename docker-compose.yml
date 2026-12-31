@@ -1,0 +1,47 @@
+services:
+  aegisshield:
+    build: .
+    container_name: ertech-aegisshield
+    restart: unless-stopped
+    ports:
+      - "8448:8448"
+    environment:
+      - AEGIS_DATA_DIR=/data
+      - AEGIS_PORT=8448
+      - AEGIS_ADMIN_EMAIL=${AEGIS_ADMIN_EMAIL:-admin@ertechlab.com}
+      - AEGIS_ADMIN_PASSWORD=${AEGIS_ADMIN_PASSWORD:-AegisShield!2026}
+      - AEGIS_PUBLIC_URL=${AEGIS_PUBLIC_URL:-}
+      - CLAMD_HOST=clamav
+      - CLAMD_PORT=3310
+      - AEGIS_SURICATA_EVE_PATH=/var/log/suricata/eve.json
+    volumes:
+      - aegis_data:/data
+      - suricata_logs:/var/log/suricata:ro
+
+  # Optional full ClamAV + Suricata pro engine sidecars:
+  # Run with: docker compose --profile engines up -d
+  clamav:
+    image: clamav/clamav:latest
+    container_name: ertech-aegis-clamav
+    profiles: ["engines"]
+    restart: unless-stopped
+    volumes:
+      - clamav_db:/var/lib/clamav
+
+  suricata:
+    image: jasonish/suricata:latest
+    container_name: ertech-aegis-suricata
+    profiles: ["engines"]
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_NICE
+    volumes:
+      - suricata_logs:/var/log/suricata
+
+volumes:
+  aegis_data:
+  clamav_db:
+  suricata_logs:

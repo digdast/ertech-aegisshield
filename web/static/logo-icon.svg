@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="ertechlab terminal icon">
+  <rect x="8" y="16" width="104" height="88" rx="14" fill="#0B1220" stroke="#22C55E" stroke-width="3"/>
+  <circle cx="26" cy="32" r="4" fill="#EF4444"/>
+  <circle cx="40" cy="32" r="4" fill="#F59E0B"/>
+  <circle cx="54" cy="32" r="4" fill="#22C55E"/>
+  <text x="28" y="82" font-family="'JetBrains Mono', 'Fira Code', Consolas, monospace" font-size="38" font-weight="700" fill="#22C55E">&gt;_</text>
+</svg>

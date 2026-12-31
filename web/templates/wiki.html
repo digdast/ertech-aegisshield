@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{ app_name }} v{{ version }} — Complete Wiki &amp; User Guide</title>
+  <meta name="description" content="Complete user manual, setup guide, API reference, and troubleshooting wiki for ERTech AegisShield — Unified Endpoint Security, MDM, Ransomware Shield, Web & DNS Shield, IDS, Cross-VLAN Scanner, Private Relays, and Autonomous AI Teams." />
+  <link rel="icon" href="/static/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/svg+xml" href="/static/logo-icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png" />
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/static/css/aegis.css" />
+  <!-- Mandatory Google AdSense Auto-Ads -->
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense_client }}" crossorigin="anonymous"></script>
+  <style>
+    .wiki-layout { display: grid; grid-template-columns: 268px 1fr; gap: 24px; max-width: 1380px; margin: 0 auto; padding: 24px; }
+    .wiki-toc { position: sticky; top: 82px; max-height: calc(100vh - 104px); overflow-y: auto; padding: 16px; }
+    .wiki-toc h4 { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); margin-bottom: 10px; }
+    .wiki-toc a { display: block; padding: 6px 10px; border-radius: 7px; font-size: 0.83rem; color: var(--muted); text-decoration: none; margin-bottom: 2px; }
+    .wiki-toc a:hover { background: rgba(34,197,94,0.12); color: #bbf7d0; }
+    .wiki-chapter { padding: 24px 26px; margin-bottom: 20px; scroll-margin-top: 86px; }
+    .wiki-chapter h2 { font-size: 1.32rem; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
+    .wiki-chapter h3 { font-size: 0.98rem; margin: 16px 0 6px; color: #86efac; }
+    .wiki-chapter p, .wiki-chapter li { color: #cbd5e1; font-size: 0.91rem; line-height: 1.65; }
+    .wiki-chapter ul, .wiki-chapter ol { padding-left: 20px; margin: 8px 0; }
+    .wiki-code { position: relative; margin: 10px 0; }
+    .wiki-copy { position: absolute; top: 8px; right: 8px; padding: 4px 10px; font-size: 0.72rem; }
+    .wiki-search-wrap { position: relative; width: min(340px, 42vw); }
+    .wiki-hit-note { font-size: 0.8rem; color: var(--accent); margin-bottom: 14px; display: none; }
+    @media (max-width: 960px) {
+      .wiki-layout { grid-template-columns: 1fr; }
+      .wiki-toc { position: static; max-height: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-nav">
+    <a class="brand" href="/">
+      <img class="wordmark" src="/static/ertechlab-logo.svg" alt="ERTechLab" />
+      <span class="suite-pill">Wiki v{{ version }}</span>
+    </a>
+    <div class="wiki-search-wrap">
+      <input id="wiki-search" type="search" placeholder="Search wiki (e.g. Pi-hole, ransomware, relay, Ctrl+K)..." />
+    </div>
+    <nav class="nav-links">
+      <a href="/">Home</a>
+      <a href="{{ github_repo_url }}" target="_blank">GitHub</a>
+      <a href="{{ github_releases_url }}" target="_blank">Releases</a>
+      <a href="/api/docs" target="_blank">API Docs</a>
+      <a href="/dashboard" class="btn btn-primary btn-sm">Open SOC Console</a>
+    </nav>
+  </header>
+
+  <div class="wiki-layout">
+    <aside class="glass wiki-toc">
+      <h4>Complete Manual</h4>
+      <a href="#ch1">1. Quickstart &amp; Fast UX</a>
+      <a href="#ch2">2. SaaS, Self-Host &amp; RBAC</a>
+      <a href="#ch3">3. All-OS Agent Installation</a>
+      <a href="#ch4">4. Endpoints &amp; Fleet MDM</a>
+      <a href="#ch5">5. Malware Scanner &amp; Vault</a>
+      <a href="#ch6">6. AegisRansomShield (7-Layer)</a>
+      <a href="#ch7">7. Web &amp; DNS Shield (Pi-hole)</a>
+      <a href="#ch8">8. IDS, Suricata &amp; Playbooks</a>
+      <a href="#ch9">9. Cross-VLAN Scanner &amp; Map</a>
+      <a href="#ch10">10. Private Network Relays</a>
+      <a href="#ch11">11. Autonomous AI Teams</a>
+      <a href="#ch12">12. Live Work &amp; Progress Console</a>
+      <a href="#ch13">13. Audit, SIEM &amp; REST API</a>
+      <a href="#ch14">14. Hardening &amp; Troubleshooting</a>
+      <a href="#ch15">15. Build From Source &amp; GitHub</a>
+    </aside>
+
+    <main id="wiki-main">
+      <div class="glass wiki-chapter" style="border-color:rgba(34,197,94,0.4);">
+        <div class="badge badge-ok" style="margin-bottom:8px;">Complete Operations Wiki</div>
+        <h1 style="font-size:1.85rem; margin-bottom:8px;">ERTech AegisShield v{{ version }} Documentation</h1>
+        <p>Everything you need to install, operate, automate, and troubleshoot your unified Endpoint AV/EDR, GravityZone-style MDM, 7-Layer Anti-Ransomware Shield, Malicious Website Blocker (Pi-hole / Multi-DNS), Built-In IDS, Cross-VLAN Scanner, Private LAN Relays, and Autonomous AI Teams.</p>
+      </div>
+
+      <div id="wiki-hit-note" class="wiki-hit-note"></div>
+
+      <section id="ch1" class="glass wiki-chapter">
+        <h2><span>&#9889;</span> 1. Quickstart &amp; Ultra-Fast Dashboard UX</h2>
+        <ol>
+          <li><strong>Sign in to the SOC Console:</strong> Open <a href="/dashboard">/dashboard</a> (default bootstrap account: <code>admin@ertechlab.com</code> / <code>AegisShield!2026</code> — rotate immediately in <strong>Org &amp; Settings</strong>).</li>
+          <li><strong>Instant Hover Descriptions:</strong> Hover over <em>any</em> sidebar tab, button, KPI card, input, or table header to read an instant dark-glass explanation of exactly what it does.</li>
+          <li><strong>Command Palette (<code>Ctrl+K</code> or <code>/</code>):</strong> Press <code>Ctrl+K</code> anywhere in the dashboard to jump instantly between all 13 views or trigger actions like <em>Run 7-Layer Ransomware Drill</em>, <em>Scrape Malicious Sites</em>, or <em>Scan All VLANs</em> without hunting through menus.</li>
+          <li><strong>Instant Tab Switching:</strong> Read API calls use an automatic 8-second stale-while-revalidate cache (cleared instantly on any change), so switching views feels instantaneous.</li>
+        </ol>
+      </section>
+
+      <section id="ch2" class="glass wiki-chapter">
+        <h2><span>&#127970;</span> 2. Cloud SaaS, Self-Hosting, Multi-Tenancy &amp; RBAC</h2>
+        <p>AegisShield runs in <strong>Dual Mode</strong> controlled by <code>AEGIS_MODE=hybrid|saas|self_hosted</code>:</p>
+        <ul>
+          <li><strong>Multi-Tenant Orgs:</strong> Every organization gets completely isolated endpoints, VLANs, threats, DNS connectors, blocked sites, API keys, webhooks, and activity logs.</li>
+          <li><strong>Plan Tiers &amp; Enforced Quotas:</strong> <code>free</code> (5 endpoints / 1 relay / 3 VLANs / 1 user / 2 API keys), <code>pro</code> (50 / 5 / 25 / 10 / 10), <code>enterprise</code> (1,000 / 50 / 100 / 100 / 50), and <code>self_hosted</code> (10,000 / 200 / 500 / 500 / 100).</li>
+          <li><strong>Roles (RBAC):</strong> <code>superadmin</code> / <code>admin</code> (full control), <code>analyst</code> (scans, triage, block/unblock, MDM actions), <code>viewer</code> (read-only).</li>
+          <li><strong>Scoped API Keys:</strong> Create revocable <code>aegisk_...</code> keys in <strong>Org &amp; Settings</strong> and pass <code>Authorization: ApiKey &lt;key&gt;</code>.</li>
+          <li><strong>SSRF-Protected HMAC Webhooks:</strong> Only allows HTTPS public URLs (blocks <code>127.0.0.1</code>, RFC1918, and <code>169.254.169.254</code>) and signs every delivery with <code>X-Aegis-Signature: sha256=&lt;hmac&gt;</code>.</li>
+        </ul>
+      </section>
+
+      <section id="ch3" class="glass wiki-chapter">
+        <h2><span>&#128229;</span> 3. All-OS Agent Installation &amp; Clean Uninstalling</h2>
+        <p>First create a short-lived, use-capped token inside <strong>Installers &amp; Tokens</strong>. Every installer downloads <code>bundle.zip</code> and <strong>verifies SHA-256 before extraction</strong>.</p>
+        <h3>Universal Auto-Detect (Linux, macOS, FreeBSD/OPNsense, Android/Termux)</h3>
+        <div class="wiki-code"><div class="code-block" data-tpl="uni">curl -fsSL "https://security.ertechlab.com/api/installers/install.sh?token=YOUR_TOKEN" | sh</div><button class="btn btn-sm wiki-copy">Copy</button></div>
+        <h3>Windows 10 / 11 / Server (Zero-Popup: <code>pythonw.exe</code> + VBS Task)</h3>
+        <div class="wiki-code"><div class="code-block" data-tpl="win">irm "https://security.ertechlab.com/api/installers/windows.ps1?token=YOUR_TOKEN" | iex</div><button class="btn btn-sm wiki-copy">Copy</button></div>
+        <h3>macOS (Apple Silicon &amp; Intel <code>launchd</code>)</h3>
+        <div class="wiki-code"><div class="code-block" data-tpl="mac">curl -fsSL "https://security.ertechlab.com/api/installers/macos.sh?token=YOUR_TOKEN" | bash</div><button class="btn btn-sm wiki-copy">Copy</button></div>
+        <h3>Kubernetes / K3s DaemonSet &amp; Docker Host</h3>
+        <div class="wiki-code"><div class="code-block" data-tpl="k8s">kubectl apply -f "https://security.ertechlab.com/api/installers/k8s-daemonset.yaml?token=YOUR_TOKEN"</div><button class="btn btn-sm wiki-copy">Copy</button></div>
+        <p><strong>Other supported endpoints:</strong> FreeBSD/OPNsense (<code>/api/installers/freebsd.sh</code>), Docker (<code>/api/installers/docker-agent.sh</code>), Android Termux (<code>/api/installers/android.sh</code>), and iOS/macOS MDM profile (<code>/api/installers/apple.mobileconfig</code>).</p>
+        <p><strong>Clean Uninstall:</strong> Run <code>/api/installers/uninstall-windows.ps1</code> (Windows), <code>/api/installers/uninstall-macos.sh</code> (macOS), or <code>/api/installers/uninstall-linux.sh</code> (Linux) to remove services, scheduled tasks, and any isolation firewall rules cleanly — or trigger <strong>Remote Uninstall &amp; Remove</strong> directly from <strong>Endpoints &amp; MDM</strong>.</p>
+      </section>
+
+      <section id="ch4" class="glass wiki-chapter">
+        <h2><span>&#128187;</span> 4. Endpoints &amp; GravityZone-Style Fleet MDM</h2>
+        <p>Click <strong>+ Add Host / Workstation</strong> right inside <strong>Endpoints &amp; MDM</strong> to auto-generate a short-lived token and copy/download the installer for any OS. To decommission a device, click <strong>Remove</strong> (immediate fleet removal) or open <strong>Manage → Remote Uninstall &amp; Remove</strong> to queue <code>self_uninstall</code>.</p>
+        <p>Click <strong>Manage</strong> on any device to inspect live Windows Defender/AMSI/ASR, Firewall, macOS Gatekeeper/SIP/FileVault, or Linux UFW/ClamAV telemetry and issue strictly allowlisted remote commands (zero arbitrary shell injection):</p>
+        <ul>
+          <li><code>quick_scan</code> / <code>full_scan</code> — Runs local signature/YARA scan + native Defender scan.</li>
+          <li><code>persistence_sweep</code> — Audits Registry Run/RunOnce, Scheduled Tasks, Startup folders, and suspicious process trees.</li>
+          <li><code>isolate_host</code> / <code>unisolate_host</code> — Reversible firewall quarantine allowing <strong>only</strong> traffic to/from AegisShield so you keep remote remediation access.</li>
+          <li><code>enforce_firewall</code> / <code>defender_update</code> / <code>update_signatures</code> / <code>self_update</code> / <code>self_uninstall</code> / <code>collect_diagnostics</code>.</li>
+        </ul>
+      </section>
+
+      <section id="ch5" class="glass wiki-chapter">
+        <h2><span>&#128737;&#65039;</span> 5. Multi-Engine Malware Scanner &amp; AES-256-GCM Vault</h2>
+        <p>Combines 4 detection engines under <strong>Malware &amp; Quarantine</strong>:</p>
+        <ul>
+          <li><strong>SHA-256 IOC Hash DB</strong> (instant exact match including EICAR).</li>
+          <li><strong>26+ YARA-Style Signatures</strong> (webshells, reverse shells, obfuscated PowerShell, credential theft, ransomware notes/commands, crypto-miners).</li>
+          <li><strong>Shannon Entropy Heuristic</strong> (flags packed/encrypted suspicious executables &ge; 7.35 bits/byte).</li>
+          <li><strong>ClamAV Bridge</strong> (automatically uses <code>clamd</code> TCP 3310 or <code>clamscan</code> binary when installed).</li>
+        </ul>
+        <p>Quarantined files are encrypted with <strong>AES-256-GCM</strong> using a machine-bound <code>0600</code> key and renamed <code>.aegisq</code> so they can never execute accidentally. Restore verifies SHA-256 integrity; Shred overwrites bytes before deletion.</p>
+      </section>
+
+      <section id="ch6" class="glass wiki-chapter">
+        <h2><span>&#129516;</span> 6. AegisRansomShield — 7-Layer Anti-Ransomware Defense</h2>
+        <p>Open <strong>Ransomware Shield</strong> to view live protection status across all 7 layers:</p>
+        <ol>
+          <li><strong>Distributed Canary Grid:</strong> Forward (<code>!000_</code>) and reverse (<code>zzzz_</code>) hidden decoys catch encryption, rename, or deletion immediately (confidence 98).</li>
+          <li><strong>Velocity &amp; Entropy Burst Guard:</strong> Detects known ransomware extensions (<code>.lockbit</code>, <code>.akira</code>, <code>.wcry</code>, etc.), ransom notes, and mass high-entropy writes while skipping benign media/archives.</li>
+          <li><strong>Pre-Encryption Sabotage Kill-Switch:</strong> Kills <code>vssadmin</code>, <code>wmic shadowcopy</code>, <code>wbadmin</code>, <code>bcdedit</code>, <code>wevtutil cl</code>, and Defender-disable attempts — strictly allowlisting OS critical processes (<code>lsass.exe</code>, <code>explorer.exe</code>, <code>systemd</code>, etc.) so healthy machines cannot be bricked.</li>
+          <li><strong>OS Kernel Hardening:</strong> Enables Windows Defender <strong>Controlled Folder Access</strong> + all <strong>6 official anti-ransomware ASR GUIDs</strong>.</li>
+          <li><strong>AES-256-GCM Safe-Zone Snapshots:</strong> Encrypted local file snapshots for instant byte-for-byte SHA-256 verified recovery.</li>
+          <li><strong>SMB/RDP Lateral Worm Breaker (<code>SID 9001008</code>):</strong> Stops internal fan-out across ports 445, 3389, 135, 5985 &amp; 5986.</li>
+          <li><strong>Auto-Isolate Playbook &amp; Emergency Containment Button:</strong> Sub-second isolation for compromised hosts.</li>
+        </ol>
+        <p>Click <strong>Run Safe 7-Layer Ransomware Drill</strong> anytime to verify every layer end-to-end inside an isolated temporary sandbox (never touches real user files or kills real processes).</p>
+      </section>
+
+      <section id="ch7" class="glass wiki-chapter">
+        <h2><span>&#128683;</span> 7. AegisWebShield — Malicious Site Blocking, Safe Unblocking &amp; Pi-hole Sync</h2>
+        <p>Open <strong>Web &amp; DNS Shield</strong> to manage network-wide malicious website blocking across <strong>Pi-hole v6</strong>, <strong>Technitium DNS</strong>, <strong>AdGuard Home</strong>, <strong>NextDNS</strong>, and <strong>AegisDNS</strong>:</p>
+        <ul>
+          <li><strong>Scrape Live Feeds:</strong> Pulls 5 verified feeds (<em>URLhaus Mirror</em>, <em>Phishing Army Extended</em>, <em>OpenPhish</em>, <em>DandelionSprout Anti-Malware</em>, <em>NoCoin Cryptominers</em>) with built-in safe-domain protection (<code>ertechlab.com</code>, <code>google.com</code>, <code>github.com</code>, etc. are never blocked).</li>
+          <li><strong>Safe Unblocking (Scrape-Immune):</strong> Paste any domain or click <strong>Unblock (Safe)</strong> on any blocked row. The site is permanently marked <code>allowed</code>, <strong>immune from future scrapes</strong>, excluded from all public feeds, and pushed as an <strong>exact allowlist override</strong> to every connected DNS server.</li>
+          <li><strong>Subscribable Blocklist URLs:</strong></li>
+        </ul>
+        <div class="wiki-code"><div class="code-block" data-tpl="feed">https://security.ertechlab.com/feeds/ertechlab/blocklist.txt</div><button class="btn btn-sm wiki-copy">Copy</button></div>
+        <p>Also available in <code>hosts.txt</code>, <code>adblock.txt</code>, and <code>rpz.zone</code> formats.</p>
+        <p><strong>Pi-hole v6 Note:</strong> Supports both password-protected and passwordless Pi-hole v6 APIs seamlessly. ERTechLab's live Pi-hole (<code>http://192.168.0.2</code>) is already linked and subscribed to <code>blocklist.txt</code>.</p>
+      </section>
+
+      <section id="ch8" class="glass wiki-chapter">
+        <h2><span>&#128680;</span> 8. Built-In IDS, Suricata EVE-JSON &amp; Automated Playbooks</h2>
+        <p>Built-in stateful detectors (<code>SID 9001001–9001008</code>) monitor: TCP Port Scans, Auth Brute Force, ARP Spoofing/MAC Flips, Periodic C2 Beaconing, Risky Backdoor Ports, Cross-VLAN Lateral Movement, DNS Tunneling, and SMB/RDP Ransomware Worm Propagation.</p>
+        <p><strong>Suricata Integration:</strong> Set <code>AEGIS_SURICATA_EVE_PATH=/var/log/suricata/eve.json</code> to tail live Suricata alerts automatically, or POST records to <code>/api/ids/suricata/eve</code>. Automated Fortinet-style playbooks can auto-block attacker IPs and auto-isolate endpoints.</p>
+      </section>
+
+      <section id="ch9" class="glass wiki-chapter">
+        <h2><span>&#127760;</span> 9. Cross-VLAN Network Scanner &amp; Interactive Topology</h2>
+        <p>Pre-loaded with all 13 ERTechLab VLANs (<code>0, 2, 10, 11, 20, 30, 40, 50, 60, 70, 71, 80, 90</code>) with direct probe NICs on <code>LXC 9003</code> (<code>192.168.*.59</code>). Safely restricted to RFC1918 private networks and loopback with bounded concurrency.</p>
+        <ul>
+          <li><strong>Fast Profile:</strong> 9 key ports (22, 53, 80, 443, 445, 3389, 8006, 8080, 8443).</li>
+          <li><strong>Standard Profile:</strong> 29 ports + service banner grabbing + TLS certificate inspection + MAC OUI vendor lookup.</li>
+          <li>Highlights exposed dangerous services (Telnet, Docker TCP 2375, SMB/RDP in untrusted zones), isolation policy breaches, and unmanaged/rogue devices.</li>
+        </ul>
+      </section>
+
+      <section id="ch10" class="glass wiki-chapter">
+        <h2><span>&#128225;</span> 10. Private Network Relay Sensors (NAT-Traversing)</h2>
+        <p>Outside SaaS tenants or remote branch offices deploy an <strong>outbound-only Relay Sensor</strong> inside their private LAN — zero open inbound firewall ports required. Select the Relay in the <strong>Cross-VLAN Scanner</strong> dropdown; the relay polls jobs over HTTPS, executes bounded RFC1918 scans locally, and returns <strong>HMAC-SHA256 authenticated</strong> results (tampered payloads return HTTP <code>401</code>).</p>
+      </section>
+
+      <section id="ch11" class="glass wiki-chapter">
+        <h2><span>&#129302;</span> 11. Autonomous AI Teams (Hardening/QA + Live CVE Scrapers)</h2>
+        <ul>
+          <li><strong>Team 1 (Runs every 15 min):</strong> <code>Sentinel-Auditor</code> (AST code security + runtime/endpoint hardening), <code>Forge-QA</code> (continuous automated <code>pytest</code> + Ollama root-cause diagnosis), and <code>PatchSmith-Releaser</code> (QA-gated patches with <strong>atomic backup &amp; rollback</strong> + semantic release rollouts).</li>
+          <li><strong>Team 2 (Runs every 30 min):</strong> Live scrapes <strong>CISA KEV</strong>, <strong>OSV.dev</strong> (Python dependencies), and <strong>Abuse.ch Feodo C2</strong> blocklist, correlates CVEs against your endpoints/hosts, and auto-blocks verified public C2 IPs (never touching RFC1918 or DNS roots like <code>1.1.1.1</code>/<code>8.8.8.8</code>).</li>
+        </ul>
+      </section>
+
+      <section id="ch12" class="glass wiki-chapter">
+        <h2><span>&#128200;</span> 12. Live Activity &amp; Work Console (Always Show Work)</h2>
+        <p>Every scan, AI run, CVE scrape, ransomware drill, patch apply, DNS sync, relay job, and MDM command publishes live progress (0–100%), ticking elapsed time, and timestamped monospace step logs to:</p>
+        <ul>
+          <li>The pulsing <strong>Topbar Activity Pill</strong> (visible on all 13 tabs).</li>
+          <li>The docked <strong>Live Activity &amp; Work Console</strong> (auto-expands when work begins; click <strong>Clear Done</strong> to tidy completed logs).</li>
+          <li>Inline mirrors inside <strong>Cross-VLAN Scanner</strong> and <strong>AI Teams &amp; Patching</strong>.</li>
+        </ul>
+      </section>
+
+      <section id="ch13" class="glass wiki-chapter">
+        <h2><span>&#128220;</span> 13. Audit Trail, SIEM Export &amp; REST API Reference</h2>
+        <p>Export immutable security &amp; audit logs anytime from <strong>Audit &amp; SIEM Export</strong> in <strong>CEF (Syslog)</strong> (<code>/api/siem/export?fmt=cef</code>) or <strong>JSON</strong> (<code>/api/siem/export?fmt=json</code>). Interactive OpenAPI documentation is available at <a href="/api/docs" target="_blank">/api/docs</a>.</p>
+      </section>
+
+      <section id="ch14" class="glass wiki-chapter">
+        <h2><span>&#128736;&#65039;</span> 14. Production Hardening &amp; Troubleshooting FAQ</h2>
+        <ul>
+          <li><strong>Change default admin password:</strong> Set <code>AEGIS_ADMIN_PASSWORD</code> in <code>/etc/ertech-aegisshield.env</code> and rotate inside <strong>Org &amp; Settings</strong>.</li>
+          <li><strong>Secure Pi-hole v6:</strong> Consider setting a Pi-hole web/API password in Pi-hole Admin and updating the connector in <strong>Web &amp; DNS Shield</strong>.</li>
+          <li><strong>Optional ClamAV &amp; Suricata Sidecars:</strong> Run <code>docker compose --profile engines up -d</code> from your self-host bundle.</li>
+          <li><strong>Re-deploying updates to <code>security.ertechlab.com</code>:</strong> Run <code>python C:\scripts\ertech-aegisshield\deploy.py</code> (idempotent — preserves <code>/etc/ertech-aegisshield.env</code> and <code>/var/lib/ertech-aegisshield</code> DB).</li>
+        </ul>
+      </section>
+
+      <section id="ch15" class="glass wiki-chapter">
+        <h2><span>&#128736;</span> 15. Building From Source, Versioning &amp; GitHub Releases</h2>
+        <p>Every release of ERTech AegisShield is semantically versioned on GitHub (<a href="{{ github_repo_url }}" target="_blank">{{ github_repo_url }}</a>) with automated <code>pytest</code> CI and downloadable all-OS installer bundles attached to each GitHub Release (<a href="{{ github_releases_url }}" target="_blank">Releases</a>).</p>
+        <h3>Run From Source (Windows, macOS &amp; Linux)</h3>
+        <div class="wiki-code"><div class="code-block">git clone {{ github_repo_url }}.git
+cd ertech-aegisshield
+python -m venv .venv
+pip install -r requirements.txt
+uvicorn server.main:app --host 0.0.0.0 --port 8448</div><button class="btn btn-sm wiki-copy">Copy</button></div>
+        <h3>Build Reproducible All-OS Release Artifacts &amp; SHA256SUMS.txt</h3>
+        <div class="wiki-code"><div class="code-block">python scripts/build_release.py --server-url https://security.ertechlab.com
+# Outputs all OS installers, agent/selfhost zips, RELEASE_NOTES.md &amp; SHA256SUMS.txt in dist/v{{ version }}/</div><button class="btn btn-sm wiki-copy">Copy</button></div>
+        <h3>Build Standalone Single-File Agent Binary (PyInstaller)</h3>
+        <div class="wiki-code"><div class="code-block">pip install pyinstaller
+pyinstaller --onefile --noconsole --name aegis-agent agent/aegis_agent.py</div><button class="btn btn-sm wiki-copy">Copy</button></div>
+        <p>Full platform instructions (including Docker multi-profile builds, FreeBSD/OPNsense, and GitHub Actions tag publishing) are in <code>docs/BUILD_FROM_SOURCE.md</code>.</p>
+      </section>
+
+      <div class="glass ads-wrap">
+        <div class="ads-label">Sponsored</div>
+        <ins class="adsbygoogle"
+             style="display:block"
+             data-ad-client="{{ adsense_client }}"
+             data-ad-format="auto"
+             data-full-width-responsive="true"></ins>
+        <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+      </div>
+    </main>
+  </div>
+
+  <footer style="border-top:1px solid var(--border); padding:24px; text-align:center; color:var(--dim); font-size:0.82rem;">
+    <img src="/static/logo-icon.svg" alt="ERTechLab" width="20" height="20" style="vertical-align:middle; margin-right:6px;" />
+    <strong>ERTechLab AegisShield v{{ version }} Wiki</strong> — <a href="/">Portal</a> · <a href="/dashboard">SOC Console</a> · <a href="/api/docs">OpenAPI</a>
+  </footer>
+
+  <script>
+    (function () {
+      const origin = window.location.origin;
+      const map = {
+        uni: `curl -fsSL "${origin}/api/installers/install.sh?token=YOUR_TOKEN" | sh`,
+        win: `irm "${origin}/api/installers/windows.ps1?token=YOUR_TOKEN" | iex`,
+        mac: `curl -fsSL "${origin}/api/installers/macos.sh?token=YOUR_TOKEN" | bash`,
+        k8s: `kubectl apply -f "${origin}/api/installers/k8s-daemonset.yaml?token=YOUR_TOKEN"`,
+        feed: `${origin}/feeds/ertechlab/blocklist.txt`,
+      };
+      document.querySelectorAll('[data-tpl]').forEach(el => {
+        const v = map[el.dataset.tpl];
+        if (v) el.textContent = v;
+      });
+      document.querySelectorAll('.wiki-copy').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const code = btn.parentElement.querySelector('.code-block').textContent;
+          try { await navigator.clipboard.writeText(code); btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = 'Copy'; }, 1200); } catch {}
+        });
+      });
+      const search = document.getElementById('wiki-search');
+      const note = document.getElementById('wiki-hit-note');
+      const chapters = Array.from(document.querySelectorAll('section.wiki-chapter'));
+      search.addEventListener('input', () => {
+        const q = search.value.trim().toLowerCase();
+        let shown = 0;
+        chapters.forEach(ch => {
+          const hit = !q || ch.textContent.toLowerCase().includes(q);
+          ch.style.display = hit ? 'block' : 'none';
+          if (hit) shown++;
+        });
+        note.style.display = q ? 'block' : 'none';
+        note.textContent = q ? `Showing ${shown} of ${chapters.length} chapters matching "${search.value.trim()}"` : '';
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{ app_name }} v{{ version }} — Cloud SaaS &amp; Self-Hosted Unified Security Suite</title>
+  <meta name="description" content="ERTech AegisShield combines Bitdefender Total Security, GravityZone MDM, Norton 360, Malwarebytes, McAfee+, Windows Security, ClamAV, and Fortinet in a dual-mode public multi-tenant SaaS + self-hosted security platform with NAT-traversing Private LAN Relay Sensors." />
+  <link rel="icon" href="/static/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/svg+xml" href="/static/logo-icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png" />
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/static/css/aegis.css" />
+  <!-- Mandatory Google AdSense Auto-Ads -->
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense_client }}" crossorigin="anonymous"></script>
+</head>
+<body>
+  <header class="site-nav">
+    <a class="brand" href="/">
+      <img class="wordmark" src="/static/ertechlab-logo.svg" alt="ERTechLab" />
+      <span class="suite-pill">AegisShield v{{ version }} · {{ mode|upper }}</span>
+    </a>
+    <nav class="nav-links">
+      <a href="#architecture">Dual Mode</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#install">Downloads</a>
+      <a href="#build-from-source">Build from Source</a>
+      <a href="{{ github_repo_url }}" target="_blank" title="Source code, versioning, and all-OS release installers on GitHub">GitHub v{{ version }}</a>
+      <a href="/wiki" title="Complete 15-chapter searchable Wiki &amp; User Guide">Wiki / Docs</a>
+      <button type="button" class="btn btn-cyan btn-sm" onclick="openSignupModal('free')" title="Create a free isolated multi-tenant SaaS org in 10 seconds">Start Free SaaS</button>
+      <a href="/dashboard" class="btn btn-primary btn-sm">Launch SOC Console</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="hero-tag">Multi-Tenant Cloud SaaS + Private LAN Relay + 100% Self-Hosted Distribution</div>
+      <h1>One Bulletproof <span>Security Fabric</span>. Cloud SaaS or Self-Hosted.</h1>
+      <p>
+        Sign up in 10 seconds to protect every OS (<strong>Windows, macOS, Linux, FreeBSD/OPNsense, Docker, K3s, Android &amp; iOS</strong>) with zero inbound ports via our
+        <strong>HMAC-authenticated Private Network Relay Sensor</strong> — backed by <strong>2 Autonomous AI Teams</strong> that continuously audit, QA-test, scrape live CISA KEV/OSV/Abuse.ch CVEs, and ship QA-gated patches with atomic rollback.
+      </p>
+      <div class="hero-cta">
+        <button type="button" class="btn btn-primary" onclick="openSignupModal('free')">Start Free Multi-Tenant SaaS</button>
+        <a href="#install" class="btn btn-cyan">Download Self-Hosted Stack</a>
+        <a href="/dashboard" class="btn">Sign In to SOC Console</a>
+      </div>
+    </section>
+
+    <section id="architecture" class="section">
+      <h2 class="section-title">Dual-Mode Architecture: Cloud Convenience + Total Control</h2>
+      <p class="section-sub">Choose how you deploy — switch or combine both seamlessly per site.</p>
+      <div class="grid-2">
+        <div class="glass feature-card" style="border-color: rgba(6,182,212,0.4);">
+          <div class="badge badge-info" style="margin-bottom:10px;">Cloud SaaS + NAT Relay</div>
+          <h3>For Outside Users, Teams &amp; Multi-Site MSPs</h3>
+          <p style="margin-bottom:10px;">Create an isolated tenant organization with team RBAC, scoped API keys, HMAC webhooks, and hard quotas. Deploy lightweight <strong>outbound-only Private Network Relay Sensors</strong> inside any NAT'd LAN to run cross-VLAN scans and push Suricata/ARP IDS telemetry — <strong>zero open inbound ports required.</strong></p>
+          <div class="code-block">Customer LAN (192.168.x.0/24)
+  └─ Aegis Relay Sensor ──[HTTPS + HMAC-SHA256]──► AegisShield Cloud SaaS</div>
+        </div>
+        <div class="glass feature-card" style="border-color: rgba(34,197,94,0.4);">
+          <div class="badge badge-ok" style="margin-bottom:10px;">Self-Hosted Hub</div>
+          <h3>For Homelabs, Air-Gapped &amp; Full Ownership</h3>
+          <p style="margin-bottom:10px;">Run the exact same control plane, SQLite WAL engine, ClamAV daemon, and Suricata IDS sidecars on your own server in one command. Direct cross-VLAN scanning across all 12+ VLANs, zero external telemetry, and unlimited endpoints under the open Self-Hosted tier.</p>
+          <div class="code-block">curl -fsSLO /api/installers/selfhost.zip &amp;&amp; docker compose --profile engines up -d</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="pricing" class="section">
+      <h2 class="section-title">Transparent Multi-Tenant Plans</h2>
+      <p class="section-sub">Real enforced quotas, instant tenant isolation, and zero renewal traps or scareware.</p>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px;">
+        <div class="glass feature-card">
+          <div class="badge badge-muted">Starter</div>
+          <h3 style="margin-top:10px; font-size:1.3rem;">Free <span style="color:var(--muted); font-size:0.9rem;">$0/mo</span></h3>
+          <p style="margin:8px 0 14px;">Perfect for individuals &amp; home networks.</p>
+          <ul style="list-style:none; font-size:0.84rem; color:var(--muted); margin-bottom:16px; line-height:1.8;">
+            <li>✓ 5 Endpoint Agents</li>
+            <li>✓ 1 Private LAN Relay Sensor</li>
+            <li>✓ 3 Scanned VLANs / Subnets</li>
+            <li>✓ 1 Admin User &amp; 2 API Keys</li>
+          </ul>
+          <button class="btn btn-sm" style="width:100%; justify-content:center;" onclick="openSignupModal('free')">Create Free Org</button>
+        </div>
+
+        <div class="glass feature-card" style="border-color:rgba(34,197,94,0.5);">
+          <div class="badge badge-ok">Most Popular</div>
+          <h3 style="margin-top:10px; font-size:1.3rem;">Pro <span style="color:var(--muted); font-size:0.9rem;">$29/mo</span></h3>
+          <p style="margin:8px 0 14px;">Small businesses &amp; multi-VLAN power labs.</p>
+          <ul style="list-style:none; font-size:0.84rem; color:var(--muted); margin-bottom:16px; line-height:1.8;">
+            <li>✓ 50 Endpoint Agents</li>
+            <li>✓ 5 Private LAN Relay Sensors</li>
+            <li>✓ 25 Scanned VLANs / Subnets</li>
+            <li>✓ 10 Team Members + Webhooks + SIEM</li>
+          </ul>
+          <button class="btn btn-primary btn-sm" style="width:100%; justify-content:center;" onclick="openSignupModal('pro')">Start Pro Org</button>
+        </div>
+
+        <div class="glass feature-card">
+          <div class="badge badge-info">MSP / Fleet</div>
+          <h3 style="margin-top:10px; font-size:1.3rem;">Enterprise <span style="color:var(--muted); font-size:0.9rem;">$149/mo</span></h3>
+          <p style="margin:8px 0 14px;">High-scale fleets &amp; multi-site operations.</p>
+          <ul style="list-style:none; font-size:0.84rem; color:var(--muted); margin-bottom:16px; line-height:1.8;">
+            <li>✓ 1,000 Endpoint Agents</li>
+            <li>✓ 50 Private LAN Relay Sensors</li>
+            <li>✓ 100 Scanned VLANs / Subnets</li>
+            <li>✓ 100 Users + 50 API Keys + SIEM</li>
+          </ul>
+          <button class="btn btn-cyan btn-sm" style="width:100%; justify-content:center;" onclick="openSignupModal('enterprise')">Start Enterprise Org</button>
+        </div>
+
+        <div class="glass feature-card">
+          <div class="badge badge-ok">On-Prem</div>
+          <h3 style="margin-top:10px; font-size:1.3rem;">Self-Hosted <span style="color:var(--muted); font-size:0.9rem;">$0</span></h3>
+          <p style="margin:8px 0 14px;">Run on your own Docker, Proxmox, or K3s.</p>
+          <ul style="list-style:none; font-size:0.84rem; color:var(--muted); margin-bottom:16px; line-height:1.8;">
+            <li>✓ 10,000 Endpoints / 200 Relays</li>
+            <li>✓ ClamAV + Suricata Sidecars</li>
+            <li>✓ 100% Data Ownership</li>
+            <li>✓ SHA-256 Verified Bundle</li>
+          </ul>
+          <a href="/api/installers/selfhost.zip" class="btn btn-sm" style="width:100%; justify-content:center;">Download selfhost.zip</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="compare" class="section">
+      <div class="glass feature-card" style="margin-bottom:28px; border-color:rgba(34,197,94,0.45);">
+        <div class="badge badge-ok">7-Layer Anti-Ransomware</div>
+        <h3 style="margin-top:8px;">AegisRansomShield — Built So Ransomware Never Takes Over</h3>
+        <p>Forward/reverse hidden Canary Grid (confidence 98), multi-signal entropy &amp; extension burst detection, pre-encryption shadow-copy/Defender sabotage kill-switch (with OS allowlist), Windows Controlled Folder Access + 6 official anti-ransomware ASR rules, AES-256-GCM Safe-Zone recovery snapshots, and SMB/RDP lateral worm breaker (<code>SID 9001008</code>).</p>
+      </div>
+      <h2 class="section-title">Best of Every Suite. None of the Pain.</h2>
+      <div class="glass table-wrap" style="padding: 12px 16px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Capability</th><th>AegisShield</th><th>Bitdefender / GZ</th><th>Norton 360</th><th>Malwarebytes</th><th>McAfee+</th><th>Win Security</th><th>ClamAV</th><th>Fortinet</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Multi-Engine AV + YARA + ClamAV</strong></td><td><span class="badge badge-ok">Yes</span></td><td>Yes</td><td>Yes</td><td>Partial</td><td>Yes</td><td>Defender</td><td>ClamAV</td><td>AV</td></tr>
+            <tr><td><strong>GravityZone-Style MDM Policies</strong></td><td><span class="badge badge-ok">Built-In</span></td><td>Paid Tier</td><td>No</td><td>Enterprise</td><td>No</td><td>Intune</td><td>No</td><td>EMS</td></tr>
+            <tr><td><strong>Ransomware Canary + AES-256 Vault</strong></td><td><span class="badge badge-ok">Built-In</span></td><td>Yes</td><td>Partial</td><td>Yes</td><td>Partial</td><td>CFA</td><td>No</td><td>EDR</td></tr>
+            <tr><td><strong>NAT-Traversing LAN Relay + Cross-VLAN</strong></td><td><span class="badge badge-ok">Built-In</span></td><td>Add-on</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>FortiAnalyzer</td></tr>
+            <tr><td><strong>Built-In IDS + Suricata EVE + Playbooks</strong></td><td><span class="badge badge-ok">Built-In</span></td><td>No</td><td>Basic</td><td>No</td><td>No</td><td>No</td><td>No</td><td>FortiGate</td></tr>
+            <tr><td><strong>Zero Upsells / Scareware / Bloat</strong></td><td><span class="badge badge-ok">Zero</span></td><td>Moderate</td><td>High</td><td>High</td><td>Very High</td><td>Clean</td><td>Clean</td><td>Clean</td></tr>
+            <tr><td><strong>Both Cloud SaaS &amp; Self-Hosted</strong></td><td><span class="badge badge-ok">Both</span></td><td>Cloud</td><td>Cloud</td><td>Cloud</td><td>Cloud</td><td>Local</td><td>Local</td><td>Appliance</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="glass ads-wrap">
+      <div class="ads-label">Sponsored</div>
+      <ins class="adsbygoogle"
+           style="display:block"
+           data-ad-client="{{ adsense_client }}"
+           data-ad-format="auto"
+           data-full-width-responsive="true"></ins>
+      <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+    </div>
+
+    <section id="install" class="section">
+      <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+        <div>
+          <h2 class="section-title" style="margin-bottom:4px;">All-OS Installers &amp; Direct Download Hub</h2>
+          <p class="section-sub" style="margin-bottom:0;">Download verified agents and installers directly from this site or from versioned GitHub Releases. Every bundle is SHA-256 checked before extraction.</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <span class="badge badge-ok">Latest: v{{ version }}</span>
+          <a href="{{ github_releases_url }}/tag/v{{ version }}" target="_blank" class="btn btn-cyan btn-sm">GitHub Release v{{ version }}</a>
+          <a href="{{ github_repo_url }}" target="_blank" class="btn btn-sm">Browse Source</a>
+        </div>
+      </div>
+
+      <div class="glass feature-card">
+        <div class="os-tabs" id="landing-os-tabs" style="margin-bottom:16px;">
+          <button type="button" class="os-tab active" data-os="windows">Windows</button>
+          <button type="button" class="os-tab" data-os="macos">macOS</button>
+          <button type="button" class="os-tab" data-os="linux">Linux</button>
+          <button type="button" class="os-tab" data-os="freebsd">FreeBSD / OPNsense</button>
+          <button type="button" class="os-tab" data-os="docker">Docker</button>
+          <button type="button" class="os-tab" data-os="k8s">K3s / K8s</button>
+          <button type="button" class="os-tab" data-os="android">Android</button>
+          <button type="button" class="os-tab" data-os="ios">iOS</button>
+          <button type="button" class="os-tab" data-os="relay">LAN Relay</button>
+          <button type="button" class="os-tab" data-os="selfhost">Self-Host Server</button>
+        </div>
+
+        <div id="landing-os-title" style="font-weight:700; font-size:1rem; margin-bottom:6px;">Windows 10 / 11 / Server (Zero-Popup Agent)</div>
+        <p id="landing-os-desc" style="font-size:0.86rem; color:var(--muted); margin-bottom:10px;">Silent background agent using <code>pythonw.exe</code> + hidden VBScript Scheduled Task (zero console popups). Verify SHA-256 automatically.</p>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <span style="font-size:0.75rem; color:var(--muted); font-weight:600;">1-Click Install Command</span>
+          <button type="button" class="btn btn-sm" id="btn-copy-landing-cmd">Copy Command</button>
+        </div>
+        <div class="code-block" id="landing-os-cmd"></div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
+          <a id="landing-os-dl" href="/api/installers/windows.ps1" class="btn btn-primary btn-sm" download>Download windows.ps1</a>
+          <a href="/api/installers/bundle.zip" class="btn btn-sm">Download agent bundle.zip</a>
+          <a href="/api/installers/selfhost.zip" class="btn btn-sm">Download selfhost.zip</a>
+          <a href="/api/installers/manifest" class="btn btn-sm">SHA-256 Manifest (JSON)</a>
+          <a href="{{ github_releases_url }}/tag/v{{ version }}" target="_blank" class="btn btn-cyan btn-sm">All Release Assets on GitHub</a>
+        </div>
+
+        <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div style="flex:1; min-width:260px;">
+            <div style="font-size:0.74rem; color:#fca5a5; font-weight:600; margin-bottom:4px;">Clean Uninstall Command</div>
+            <div class="code-block" id="landing-os-uninstall" style="color:#fca5a5; font-size:0.75rem;"></div>
+          </div>
+          <div style="min-width:220px;">
+            <div style="font-size:0.74rem; color:var(--dim); font-weight:600; margin-bottom:4px;">Live Agent Bundle SHA-256</div>
+            <div class="code-block" id="landing-bundle-sha" style="color:#7dd3fc; font-size:0.72rem;">Loading checksum...</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top:18px;">
+        <div class="glass feature-card">
+          <h3>Desktop &amp; Server Scripts</h3>
+          <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px; font-size:0.84rem;">
+            <a href="/api/installers/windows.ps1" download>Windows Installer (windows.ps1)</a>
+            <a href="/api/installers/macos.sh" download>macOS Installer (macos.sh)</a>
+            <a href="/api/installers/linux.sh" download>Linux Installer (linux.sh)</a>
+            <a href="/api/installers/install.sh" download>Universal Auto-Detect (install.sh)</a>
+            <a href="/api/installers/freebsd.sh" download>FreeBSD / OPNsense (freebsd.sh)</a>
+          </div>
+        </div>
+        <div class="glass feature-card">
+          <h3>Containers, Mobile &amp; Relays</h3>
+          <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px; font-size:0.84rem;">
+            <a href="/api/installers/docker-agent.sh" download>Docker Agent (docker-agent.sh)</a>
+            <a href="/api/installers/k8s-daemonset.yaml" download>Kubernetes / K3s DaemonSet (.yaml)</a>
+            <a href="/api/installers/android.sh" download>Android Termux (android.sh)</a>
+            <a href="/api/installers/apple.mobileconfig" download>iOS / macOS Profile (.mobileconfig)</a>
+            <a href="/api/installers/relay-windows.ps1" download>LAN Relay Windows / Linux</a>
+          </div>
+        </div>
+        <div class="glass feature-card">
+          <h3>Clean Uninstallers &amp; Easy MDM</h3>
+          <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px; font-size:0.84rem;">
+            <a href="/api/installers/uninstall-windows.ps1" download>Uninstall Windows (.ps1)</a>
+            <a href="/api/installers/uninstall-macos.sh" download>Uninstall macOS (.sh)</a>
+            <a href="/api/installers/uninstall-linux.sh" download>Uninstall Linux (.sh)</a>
+            <a href="/dashboard" style="color:var(--accent); font-weight:600;">Add / Remove Hosts in MDM Console →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="build-from-source" class="section">
+      <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+        <div>
+          <h2 class="section-title" style="margin-bottom:4px;">Build From Source &amp; Reproducible Releases</h2>
+          <p class="section-sub" style="margin-bottom:0;">100% open source on GitHub with automated <code>pytest</code> CI and semantic-versioned release artifacts.</p>
+        </div>
+        <a href="{{ github_repo_url }}/blob/main/docs/BUILD_FROM_SOURCE.md" target="_blank" class="btn btn-sm">Full BUILD_FROM_SOURCE.md</a>
+      </div>
+      <div class="grid-2">
+        <div class="glass feature-card">
+          <h3>1. Clone &amp; Run Server + Agent From Source</h3>
+          <div class="code-block">git clone {{ github_repo_url }}.git
+cd ertech-aegisshield
+python -m venv .venv
+# Windows: .venv\Scripts\activate   |   Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+
+# Run SOC control plane
+uvicorn server.main:app --host 0.0.0.0 --port 8448
+
+# Or run the endpoint agent directly from source
+python agent/aegis_agent.py --enroll YOUR_TOKEN --server http://127.0.0.1:8448 --once</div>
+        </div>
+        <div class="glass feature-card">
+          <h3>2. Build Release Bundles &amp; Standalone Executables</h3>
+          <div class="code-block"># Generate all OS installers, zips &amp; SHA256SUMS.txt into dist/v{{ version }}/
+python scripts/build_release.py --server-url https://security.ertechlab.com
+
+# Optional: compile standalone single-file agent executable (PyInstaller)
+pip install pyinstaller
+pyinstaller --onefile --noconsole --name aegis-agent agent/aegis_agent.py
+
+# Run full verification suite (incl. zero-popup AST audit)
+AEGIS_AI_SCHEDULER_ENABLED=false pytest -v</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Public SaaS Signup Modal -->
+  <div id="signup-modal" class="auth-overlay" style="display:none;">
+    <div class="glass auth-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 style="font-size:1.15rem;">Create Your AegisShield Org</h3>
+        <button type="button" class="btn btn-sm" onclick="closeSignupModal()">×</button>
+      </div>
+      <form id="portal-signup-form">
+        <div style="margin-bottom:10px;"><label>Selected Plan</label>
+          <select id="ps-plan">
+            <option value="free">Free ($0/mo — 5 endpoints, 1 relay, 3 VLANs)</option>
+            <option value="pro">Pro ($29/mo — 50 endpoints, 5 relays, 25 VLANs)</option>
+            <option value="enterprise">Enterprise ($149/mo — 1000 endpoints, 50 relays)</option>
+            <option value="self_hosted">Self-Hosted ($0 — On-Prem Unlimited)</option>
+          </select>
+        </div>
+        <div style="margin-bottom:10px;"><label>Organization Name</label><input id="ps-org" required placeholder="Acme Security" /></div>
+        <div style="margin-bottom:10px;"><label>Your Name</label><input id="ps-name" required placeholder="Jordan Lee" /></div>
+        <div style="margin-bottom:10px;"><label>Work Email</label><input id="ps-email" type="email" required placeholder="jordan@acme.com" /></div>
+        <div style="margin-bottom:14px;"><label>Password (8+ chars)</label><input id="ps-pass" type="password" minlength="8" required /></div>
+        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Create Tenant &amp; Open SOC</button>
+      </form>
+      <div id="ps-err" style="color:#fca5a5; font-size:0.8rem; margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <footer style="border-top:1px solid var(--border); padding:26px; text-align:center; color:var(--dim); font-size:0.82rem;">
+    <img src="/static/logo-icon.svg" alt="ERTechLab" width="22" height="22" style="vertical-align:middle; margin-right:6px;" />
+    <strong>ERTechLab AegisShield v{{ version }}</strong> — Dual-Mode Cloud SaaS &amp; Self-Hosted Security Fabric · <a href="{{ github_repo_url }}" target="_blank">GitHub</a> · <a href="{{ github_releases_url }}" target="_blank">Releases</a> · <a href="/wiki">Complete Wiki</a> · <a href="/api/docs">OpenAPI</a> · Zero Bloat
+  </footer>
+
+  <script>
+    function openSignupModal(plan) {
+      document.getElementById('ps-plan').value = plan || 'free';
+      document.getElementById('ps-err').textContent = '';
+      document.getElementById('signup-modal').style.display = 'flex';
+    }
+    function closeSignupModal() {
+      document.getElementById('signup-modal').style.display = 'none';
+    }
+    (function () {
+      const o = window.location.origin;
+      const OS_INFO = {
+        windows: {
+          title: 'Windows 10 / 11 / Server (Zero-Popup Agent)',
+          desc: 'Silent background agent using pythonw.exe + hidden VBScript Scheduled Task (zero console popups). Verifies SHA-256 before extraction.',
+          cmd: `irm "${o}/api/installers/windows.ps1?token=YOUR_TOKEN" | iex`,
+          dl: `${o}/api/installers/windows.ps1`,
+          dlText: 'Download windows.ps1',
+          uninstall: `irm "${o}/api/installers/uninstall-windows.ps1" | iex`,
+        },
+        macos: {
+          title: 'macOS (Apple Silicon & Intel — launchd)',
+          desc: 'Installs cleanly under ~/Library/Application Support/ERTechAegisShield with LaunchAgent telemetry for Firewall, Gatekeeper, SIP & FileVault.',
+          cmd: `curl -fsSL "${o}/api/installers/macos.sh?token=YOUR_TOKEN" | bash`,
+          dl: `${o}/api/installers/macos.sh`,
+          dlText: 'Download macos.sh',
+          uninstall: `curl -fsSL "${o}/api/installers/uninstall-macos.sh" | bash`,
+        },
+        linux: {
+          title: 'Linux (Debian/Ubuntu/RHEL/Fedora/Arch/Alpine — systemd)',
+          desc: 'Hardened systemd service with NoNewPrivileges=true and ProtectSystem=strict under /opt/ertech-aegisshield.',
+          cmd: `curl -fsSL "${o}/api/installers/linux.sh?token=YOUR_TOKEN" | bash`,
+          dl: `${o}/api/installers/linux.sh`,
+          dlText: 'Download linux.sh',
+          uninstall: `curl -fsSL "${o}/api/installers/uninstall-linux.sh" | sudo bash`,
+        },
+        freebsd: {
+          title: 'FreeBSD / OPNsense / pfSense',
+          desc: 'Native rc.d daemon installer verified via sha256 -q for firewalls and BSD hosts.',
+          cmd: `fetch -o - "${o}/api/installers/freebsd.sh?token=YOUR_TOKEN" | sh`,
+          dl: `${o}/api/installers/freebsd.sh`,
+          dlText: 'Download freebsd.sh',
+          uninstall: `service aegisshield stop && rm -rf /usr/local/ertech-aegisshield /usr/local/etc/rc.d/aegisshield`,
+        },
+        docker: {
+          title: 'Docker Container Agent',
+          desc: 'Run AegisShield as a lightweight restart-always container with SHA-256 bundle verification.',
+          cmd: `curl -fsSL "${o}/api/installers/docker-agent.sh?token=YOUR_TOKEN" | bash`,
+          dl: `${o}/api/installers/docker-agent.sh`,
+          dlText: 'Download docker-agent.sh',
+          uninstall: `docker rm -f ertech-aegis-agent && docker volume rm aegis_agent_data`,
+        },
+        k8s: {
+          title: 'Kubernetes / K3s DaemonSet',
+          desc: 'Deploy fleet-wide across every node in your cluster with one kubectl apply command.',
+          cmd: `kubectl apply -f "${o}/api/installers/k8s-daemonset.yaml?token=YOUR_TOKEN"`,
+          dl: `${o}/api/installers/k8s-daemonset.yaml`,
+          dlText: 'Download k8s-daemonset.yaml',
+          uninstall: `kubectl delete daemonset ertech-aegisshield-agent -n kube-system`,
+        },
+        android: {
+          title: 'Android (Termux ARM64)',
+          desc: 'Enrolls mobile or lab ARM64 Android Termux devices with SHA-256 bundle verification.',
+          cmd: `curl -fsSL "${o}/api/installers/android.sh?token=YOUR_TOKEN" | sh`,
+          dl: `${o}/api/installers/android.sh`,
+          dlText: 'Download android.sh',
+          uninstall: `pkill -f aegis_agent.py; rm -rf ~/ertech-aegisshield`,
+        },
+        ios: {
+          title: 'iOS / iPadOS MDM Profile (.mobileconfig)',
+          desc: 'Download and install the signed-style Apple configuration profile to enroll the SOC web clip.',
+          cmd: `${o}/api/installers/apple.mobileconfig?token=YOUR_TOKEN`,
+          dl: `${o}/api/installers/apple.mobileconfig`,
+          dlText: 'Download apple.mobileconfig',
+          uninstall: `Settings → General → VPN & Device Management → ERTech AegisShield → Remove Profile`,
+        },
+        relay: {
+          title: 'Private LAN Relay Sensor (NAT-Traversing)',
+          desc: 'Outbound-only HTTPS + HMAC-SHA256 sensor that runs cross-VLAN scans inside private networks with zero inbound ports.',
+          cmd: `irm "${o}/api/installers/relay-windows.ps1?token=YOUR_TOKEN&site=HQ-LAN" | iex\n# Linux:\ncurl -fsSL "${o}/api/installers/relay-linux.sh?token=YOUR_TOKEN&site=HQ-LAN" | bash`,
+          dl: `${o}/api/installers/relay-linux.sh`,
+          dlText: 'Download relay-linux.sh',
+          uninstall: `Unregister-ScheduledTask ERTechAegisRelaySensor -Confirm:$false  # or systemctl disable --now ertech-aegisrelay`,
+        },
+        selfhost: {
+          title: 'Self-Hosted Control Plane Stack (Docker Compose)',
+          desc: 'Complete Dockerfile, docker-compose.yml, ClamAV & Suricata sidecar profiles, requirements.txt, and .env.example.',
+          cmd: `curl -fsSLO "${o}/api/installers/selfhost.zip" && unzip selfhost.zip -d aegisshield && cd aegisshield && docker compose --profile engines up -d`,
+          dl: `${o}/api/installers/selfhost.zip`,
+          dlText: 'Download selfhost.zip',
+          uninstall: `docker compose down -v`,
+        },
+      };
+
+      const setLandingOS = (key) => {
+        const info = OS_INFO[key] || OS_INFO.windows;
+        document.querySelectorAll('#landing-os-tabs .os-tab').forEach(b => b.classList.toggle('active', b.dataset.os === key));
+        document.getElementById('landing-os-title').textContent = info.title;
+        document.getElementById('landing-os-desc').textContent = info.desc;
+        document.getElementById('landing-os-cmd').textContent = info.cmd;
+        const dl = document.getElementById('landing-os-dl');
+        dl.href = info.dl;
+        dl.textContent = info.dlText;
+        document.getElementById('landing-os-uninstall').textContent = info.uninstall;
+      };
+      document.querySelectorAll('#landing-os-tabs .os-tab').forEach(btn => {
+        btn.addEventListener('click', () => setLandingOS(btn.dataset.os));
+      });
+      setLandingOS('windows');
+
+      const copyBtn = document.getElementById('btn-copy-landing-cmd');
+      if (copyBtn) {
+        copyBtn.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(document.getElementById('landing-os-cmd').textContent);
+            copyBtn.textContent = 'Copied!';
+            setTimeout(() => { copyBtn.textContent = 'Copy Command'; }, 1200);
+          } catch {}
+        });
+      }
+
+      fetch('/api/installers/manifest')
+        .then(r => r.json())
+        .then(m => {
+          const el = document.getElementById('landing-bundle-sha');
+          if (el && m.bundle_sha256) el.textContent = m.bundle_sha256;
+        })
+        .catch(() => {});
+
+      document.getElementById('portal-signup-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const err = document.getElementById('ps-err');
+        err.textContent = '';
+        try {
+          const res = await fetch('/api/auth/signup', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+              plan: document.getElementById('ps-plan').value,
+              org_name: document.getElementById('ps-org').value.trim(),
+              name: document.getElementById('ps-name').value.trim(),
+              email: document.getElementById('ps-email').value.trim(),
+              password: document.getElementById('ps-pass').value,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || 'Signup failed');
+          window.location.href = '/dashboard';
+        } catch (ex) { err.textContent = ex.message; }
+      });
+    })();
+  </script>
+</body>
+</html>

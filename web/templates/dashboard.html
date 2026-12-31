@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{ app_name }} — SOC &amp; MDM Command Center</title>
+  <link rel="icon" href="/static/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/svg+xml" href="/static/logo-icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png" />
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/static/css/aegis.css" />
+</head>
+<body>
+  <!-- Auth Gate Overlay -->
+  <div id="auth-overlay" class="auth-overlay" style="display:none;">
+    <div class="glass auth-card">
+      <div style="text-align:center; margin-bottom:14px;">
+        <img src="/static/ertechlab-logo.svg" alt="ERTechLab" height="36" />
+        <h2 style="margin-top:10px; font-size:1.25rem;">AegisShield Command Center</h2>
+        <p style="color:var(--muted); font-size:0.84rem;">Multi-tenant SOC, MDM, IDS &amp; Cross-VLAN Defense</p>
+      </div>
+      <div class="auth-tabs">
+        <button class="btn btn-sm btn-primary" id="tab-login" type="button">Sign In</button>
+        <button class="btn btn-sm" id="tab-signup" type="button">Create Org</button>
+      </div>
+      <form id="login-form">
+        <div style="margin-bottom:10px;">
+          <label>Email</label>
+          <input id="login-email" type="email" required value="admin@ertechlab.com" />
+        </div>
+        <div style="margin-bottom:14px;">
+          <label>Password</label>
+          <input id="login-password" type="password" required placeholder="••••••••••••" />
+        </div>
+        <button class="btn btn-primary" style="width:100%; justify-content:center;" type="submit">Sign In to SOC</button>
+      </form>
+      <form id="signup-form" style="display:none;">
+        <div style="margin-bottom:10px;"><label>Organization Name</label><input id="su-org" required placeholder="My Security Team" /></div>
+        <div style="margin-bottom:10px;"><label>Your Name</label><input id="su-name" required placeholder="Alex Rivera" /></div>
+        <div style="margin-bottom:10px;"><label>Email</label><input id="su-email" type="email" required placeholder="alex@company.com" /></div>
+        <div style="margin-bottom:14px;"><label>Password (8+ chars)</label><input id="su-pass" type="password" minlength="8" required /></div>
+        <button class="btn btn-primary" style="width:100%; justify-content:center;" type="submit">Create Organization</button>
+      </form>
+      <div id="auth-error" style="color:#fca5a5; font-size:0.8rem; margin-top:10px; min-height:18px;"></div>
+      <div style="text-align:center; margin-top:12px;"><a href="/" style="font-size:0.8rem; color:var(--muted);">← Back to Public Site</a></div>
+    </div>
+  </div>
+
+  <!-- Main Shell -->
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/">
+        <img src="/static/logo-icon.svg" alt="" width="24" height="24" />
+        <img class="wordmark" src="/static/ertechlab-logo.svg" alt="ERTechLab" />
+      </a>
+      <button class="nav-item active" data-view="overview" data-tip="Overall 0-100 Security Fabric score, live KPIs, quick actions, and real-time WebSocket SOC event stream."><span>&#128202;</span><span class="nav-label">Security Fabric</span></button>
+      <button class="nav-item" data-view="endpoints" data-tip="GravityZone-style MDM fleet console: inspect Defender/Firewall/OS posture and send remote scans, sweeps, or host isolation."><span>&#128187;</span><span class="nav-label">Endpoints &amp; MDM</span></button>
+      <button class="nav-item" data-view="threats" data-tip="Run on-demand multi-engine malware scans (YARA, hashes, entropy, ClamAV), triage alerts, and manage AES-256-GCM Quarantine Vault."><span>&#128737;&#65039;</span><span class="nav-label">Malware &amp; Quarantine</span></button>
+      <button class="nav-item" data-view="ransomware" data-tip="7-Layer Anti-Ransomware Shield: canary tripwires, entropy guard, shadow-copy kill-switch, CFA/ASR, snapshots, and safe simulation drill."><span>&#129516;</span><span class="nav-label">Ransomware Shield</span></button>
+      <button class="nav-item" data-view="webshield" data-tip="Scrape malicious websites, publish subscribable blocklists, sync Pi-hole v6/Technitium/AdGuard/NextDNS, and safely unblock trusted sites."><span>&#128683;</span><span class="nav-label">Web &amp; DNS Shield</span></button>
+      <button class="nav-item" data-view="ids" data-tip="Built-in stateful IDS (port scan, brute force, ARP spoof, C2 beacon, lateral VLAN) + Suricata EVE-JSON + Fortinet-style playbooks."><span>&#128680;</span><span class="nav-label">IDS &amp; Playbooks</span></button>
+      <button class="nav-item" data-view="vlans" data-tip="Scan all 13 ERTechLab VLANs or custom RFC1918 CIDRs for open ports, banners, TLS issues, rogue devices, and isolation breaches."><span>&#127760;</span><span class="nav-label">Cross-VLAN Scanner</span></button>
+      <button class="nav-item" data-view="relays" data-tip="Deploy outbound-only NAT-traversing Private Network Relay Sensors to scan customer LANs with zero open inbound firewall ports."><span>&#128225;</span><span class="nav-label">Network Relays</span></button>
+      <button class="nav-item" data-view="ai_teams" data-tip="Autonomous AI Teams: Team 1 (AST hardening, pytest QA, QA-gated patching w/ rollback) &amp; Team 2 (live CISA KEV/OSV/Abuse.ch scrapers)."><span>&#129302;</span><span class="nav-label">AI Teams &amp; Patching</span></button>
+      <button class="nav-item" data-view="policies" data-tip="Create and manage reusable MDM hardening policies (Realtime AV, Ransomware Canary, ASR, Firewall, IDS, Auto-Quarantine/Isolate)."><span>&#128274;</span><span class="nav-label">Policies &amp; Hardening</span></button>
+      <button class="nav-item" data-view="installers" data-tip="Generate rotating enrollment tokens and copy SHA-256 verified installers for Windows, macOS, Linux, FreeBSD, Docker, K3s, Android &amp; iOS."><span>&#128229;</span><span class="nav-label">Installers &amp; Tokens</span></button>
+      <button class="nav-item" data-view="audit" data-tip="Immutable searchable audit log of every login, scan, DNS override, patch, and MDM command with one-click CEF/JSON SIEM export."><span>&#128220;</span><span class="nav-label">Audit &amp; SIEM Export</span></button>
+      <button class="nav-item" data-view="settings" data-tip="Manage SaaS plan &amp; hard quotas, team RBAC members, scoped API keys, SSRF-safe HMAC webhooks, and admin password rotation."><span>&#9881;&#65039;</span><span class="nav-label">Org &amp; Settings</span></button>
+
+      <div class="sidebar-footer">
+        <div class="hide-sm" id="user-org" style="font-weight:700; color:var(--text);">—</div>
+        <div class="hide-sm" id="user-email" style="margin-bottom:8px; word-break:break-all;">—</div>
+        <div class="hide-sm" style="display:flex; gap:6px; margin-bottom:8px;">
+          <a class="btn btn-sm" href="{{ github_releases_url }}" target="_blank" style="flex:1; justify-content:center; font-size:0.72rem;" data-tip="View versioned releases and downloadable all-OS installers on GitHub.">GitHub v{{ version }}</a>
+        </div>
+        <button class="btn btn-sm" id="btn-logout" style="width:100%; justify-content:center;">Sign Out</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-title" id="page-title">Security Fabric Overview</div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm" id="btn-cmd-open" data-tip="Open the instant Command Palette (shortcut: Ctrl+K or /) to jump to any tab or run any security action in 1 second.">
+            <span>&#128269; Jump</span> <span class="kbd">Ctrl+K</span>
+          </button>
+          <a class="btn btn-sm" href="/wiki" target="_blank" data-tip="Open the complete 14-chapter searchable User Guide, Setup Manual, Pi-hole Guide, and API Wiki.">
+            &#128214; Wiki
+          </a>
+          <button type="button" class="activity-pill" id="activity-pill" data-tip="Shows live running background scans, AI audits, CVE scrapes, DNS syncs, and progress logs. Click to toggle the Live Work Console.">
+            <span class="activity-dot" id="activity-dot"></span>
+            <span id="activity-pill-text">Activity Log</span>
+          </button>
+          <span class="ws-pill" data-tip="Real-time WebSocket connection status to the SOC control plane for instant alerts and progress streaming."><span class="ws-dot" id="ws-dot"></span><span id="ws-label">Connecting</span></span>
+          <button class="btn btn-sm" id="btn-refresh" data-tip="Bypass the fast 8s cache and fetch fresh live data for the current view.">Refresh</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- 1. OVERVIEW -->
+        <section id="view-overview" class="view-section active">
+          <div class="quick-bar">
+            <button class="btn btn-sm btn-primary" onclick="switchView('vlans')" data-tip="Jump to Cross-VLAN Scanner to audit all 13 VLANs or run a single CIDR scan.">&#127760; Scan VLANs</button>
+            <button class="btn btn-sm btn-cyan" onclick="switchView('webshield')" data-tip="Jump to Web &amp; DNS Shield to scrape malicious websites, unblock safe sites, or sync Pi-hole v6.">&#128683; Web &amp; Pi-hole Shield</button>
+            <button class="btn btn-sm" onclick="switchView('ransomware')" data-tip="Jump to AegisRansomShield to deploy CFA/ASR hardening or run the safe 7-layer ransomware simulation drill.">&#129516; Ransomware Drill</button>
+            <button class="btn btn-sm" onclick="switchView('ai_teams')" data-tip="Jump to Autonomous AI Teams to run AST security audit, pytest QA, or live CISA KEV CVE scraping.">&#129302; AI Teams &amp; CVEs</button>
+            <button class="btn btn-sm" onclick="switchView('installers')" data-tip="Generate an enrollment token and copy SHA-256 verified installers for Windows, macOS, Linux, FreeBSD, Docker, K3s, Android &amp; iOS.">&#128229; Enroll Device</button>
+            <a class="btn btn-sm" href="/wiki" target="_blank" data-tip="Open the complete step-by-step manual explaining every feature, installer, DNS connector, and troubleshooting tip.">&#128214; Full Wiki</a>
+          </div>
+          <div id="onboarding-banner" class="glass panel" style="display:none; border-color:rgba(6,182,212,0.45);">
+            <div class="panel-head"><h3>Quick-Start Onboarding</h3><span class="badge badge-info">New Tenant</span></div>
+            <div id="onboarding-steps" style="display:flex; flex-wrap:wrap; gap:10px; font-size:0.86rem;"></div>
+          </div>
+          <div class="glass panel gauge-wrap">
+            <svg width="136" height="136" viewBox="0 0 136 136" aria-label="Security Fabric Score">
+              <circle cx="68" cy="68" r="56" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="12" />
+              <circle id="fabric-ring" cx="68" cy="68" r="56" fill="none" stroke="#22c55e" stroke-width="12"
+                stroke-linecap="round" stroke-dasharray="351.85" stroke-dashoffset="35" transform="rotate(-90 68 68)" />
+              <text id="fabric-score-text" x="68" y="66" text-anchor="middle" fill="#e2e8f0" font-size="30" font-weight="800">--</text>
+              <text x="68" y="86" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="600">FABRIC SCORE</text>
+            </svg>
+            <div style="flex:1; min-width:240px;">
+              <h3 style="margin-bottom:6px;">ERTech AegisShield Unified Protection Fabric</h3>
+              <p style="color:var(--muted); font-size:0.88rem; margin-bottom:10px;">
+                Real-time telemetry combining Endpoint AV/EDR, GravityZone-class MDM policies, Ransomware Canary,
+                Built-in IDS + Suricata EVE-JSON, and Cross-VLAN posture auditing.
+              </p>
+              <div id="engine-badges" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+            </div>
+          </div>
+
+          <div class="kpi-grid" id="kpi-grid"></div>
+
+          <div class="grid-2">
+            <div class="glass panel">
+              <div class="panel-head"><h3>Live Real-Time SOC Stream</h3><span class="badge badge-info">WebSocket</span></div>
+              <div class="feed-list" id="live-stream">
+                <div class="feed-item"><span style="color:var(--muted);">Waiting for live security events...</span></div>
+              </div>
+            </div>
+            <div class="glass panel">
+              <div class="panel-head"><h3>Recent Threats &amp; IDS Alerts</h3></div>
+              <div class="feed-list" id="overview-alerts"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. ENDPOINTS & MDM -->
+        <section id="view-endpoints" class="view-section">
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>Managed Endpoint Fleet (MDM)</h3>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" id="btn-open-add-host" onclick="openAddHostModal()" data-tip="Auto-generate a short-lived token and get 1-click install commands &amp; direct downloads for Windows, macOS, Linux, FreeBSD, Docker, K3s, Android &amp; iOS.">+ Add Host / Workstation</button>
+                <button class="btn btn-sm" onclick="switchView('installers')" data-tip="Manage all enrollment tokens and view full installer options.">All Tokens</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Hostname</th><th>OS</th><th>IP / VLAN</th><th>Posture</th><th>Defender / FW</th><th>Status</th><th>Last Seen</th><th>Actions</th></tr></thead>
+                <tbody id="endpoints-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. THREATS & QUARANTINE -->
+        <section id="view-threats" class="view-section">
+          <div class="glass panel">
+            <div class="panel-head"><h3>On-Demand Multi-Engine Scanner (Signatures + YARA + Entropy + ClamAV)</h3></div>
+            <div class="form-row">
+              <div><label>Server Path to Scan</label><input id="scan-path-input" placeholder="e.g. C:\scripts\ertech-aegisshield\signatures" /></div>
+              <div style="display:flex; align-items:flex-end; gap:8px;">
+                <button class="btn btn-primary" id="btn-scan-path">Scan Path</button>
+                <button class="btn btn-cyan" id="btn-test-eicar">Test EICAR Detection</button>
+              </div>
+            </div>
+            <div id="scan-result-box" class="code-block" style="display:none; margin-top:8px;"></div>
+          </div>
+
+          <div class="glass panel">
+            <div class="panel-head"><h3>Detected Threats</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Severity</th><th>Engine</th><th>Title</th><th>Endpoint / Path</th><th>Status</th><th>Detected</th><th>Actions</th></tr></thead>
+                <tbody id="threats-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="glass panel">
+            <div class="panel-head"><h3>AES-256-GCM Encrypted Quarantine Vault</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Vault ID</th><th>Endpoint</th><th>Original Path</th><th>SHA-256</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody id="quarantine-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3B. 7-LAYER ANTI-RANSOMWARE SHIELD -->
+        <section id="view-ransomware" class="view-section">
+          <div class="glass panel gauge-wrap" style="border-color:rgba(34,197,94,0.45);">
+            <svg width="132" height="132" viewBox="0 0 132 132" aria-label="Ransomware Shield Score">
+              <circle cx="66" cy="66" r="54" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="12" />
+              <circle id="rw-ring" cx="66" cy="66" r="54" fill="none" stroke="#22c55e" stroke-width="12"
+                stroke-linecap="round" stroke-dasharray="339.29" stroke-dashoffset="25" transform="rotate(-90 66 66)" />
+              <text id="rw-score-text" x="66" y="64" text-anchor="middle" fill="#e2e8f0" font-size="28" font-weight="800">--</text>
+              <text x="66" y="84" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="600">SHIELD SCORE</text>
+            </svg>
+            <div style="flex:1; min-width:260px;">
+              <h3 style="margin-bottom:6px;">AegisRansomShield — 7-Layer Anti-Ransomware Defense</h3>
+              <p style="color:var(--muted); font-size:0.86rem; margin-bottom:12px;">
+                Defense-in-depth built to stop ransomware <strong>before</strong> encryption completes, isolate lateral SMB/RDP worms instantly, and recover files byte-for-byte from AES-256-GCM snapshots.
+              </p>
+              <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                <button class="btn btn-primary btn-sm" id="btn-rw-harden" data-tip="Queue maximum anti-ransomware hardening (Windows CFA, 6 official ASR anti-ransomware GUIDs, and hidden canary tripwires) across every enrolled endpoint.">Deploy Max Fleet Hardening (CFA + 6 ASR + Canaries)</button>
+                <button class="btn btn-cyan btn-sm" id="btn-rw-drill" data-tip="Run a 100% safe isolated temp-folder simulation verifying Canary Grid, Velocity/Entropy guard, Sabotage kill-switch, AES-256-GCM recovery, and SMB worm breaker.">Run Safe 7-Layer Ransomware Drill</button>
+                <button class="btn btn-danger btn-sm" id="btn-rw-panic" data-tip="Emergency containment button: isolates AT-RISK endpoints via firewall while preserving ONLY the AegisShield control-plane tunnel for remediation.">Emergency Isolate At-Risk Hosts</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="rw-layers-grid" class="grid-3" style="margin-bottom:18px;"></div>
+
+          <div id="rw-drill-box" class="code-block" style="display:none; margin-bottom:18px;"></div>
+
+          <div class="grid-2">
+            <div class="glass panel">
+              <div class="panel-head"><h3>Ransomware Defense Events &amp; Verified Drills</h3></div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Layer</th><th>Title</th><th>Confidence</th><th>Recovered</th><th>Date</th></tr></thead>
+                  <tbody id="rw-events-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="glass panel">
+              <div class="panel-head"><h3>AES-256-GCM Safe-Zone Snapshots</h3></div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Snapshot ID</th><th>Folder</th><th>Files</th><th>Status</th><th>Created</th></tr></thead>
+                  <tbody id="rw-snaps-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3C. MALICIOUS WEBSITE & MULTI-DNS SHIELD -->
+        <section id="view-webshield" class="view-section">
+          <div class="kpi-grid" id="ws-kpi-grid"></div>
+
+          <div class="glass panel" style="border-color:rgba(34,197,94,0.4);">
+            <div class="panel-head"><h3>Instant Site Checker, Blocker &amp; Safe Unblocker (Pi-hole / Multi-DNS)</h3></div>
+            <div class="form-row">
+              <div style="grid-column:span 2;"><label>Website URL or Domain</label><input id="ws-domain-input" placeholder="https://suspicious.example/login or safe-site.com" /></div>
+              <div><label>Reason / Note (optional)</label><input id="ws-reason-input" placeholder="Verified safe by admin / phishing" /></div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <button class="btn btn-sm" id="btn-ws-check" data-tip="Check whether this URL or domain is currently blocked, marked safe (allowed), protected, or not listed.">Check Site Status</button>
+              <button class="btn btn-danger btn-sm" id="btn-ws-block" data-tip="Immediately block this domain in AegisShield, add it to all public feeds, and push an exact deny rule to connected DNS servers (Pi-hole/Technitium/AdGuard/NextDNS).">Block Everywhere (DNS)</button>
+              <button class="btn btn-primary btn-sm" id="btn-ws-unblock" data-tip="Permanently mark this site SAFE (allowed). Future malicious-site scrapes will NEVER re-block it, it is removed from all blocklist feeds, and an exact allowlist override is pushed to Pi-hole/DNS.">Unblock / Mark Safe (Immune to Scrapes)</button>
+            </div>
+            <div id="ws-check-result" class="code-block" style="display:none; margin-top:10px;"></div>
+          </div>
+
+          <div class="glass panel">
+            <div class="panel-head"><h3>Subscribable Blocklist URLs (Auto-Excludes Your Safe Unblocked Sites)</h3></div>
+            <div class="grid-2" id="ws-feed-urls"></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="glass panel">
+              <div class="panel-head">
+                <h3>Connected DNS Servers (Pi-hole v6, Technitium, AdGuard, NextDNS)</h3>
+                <button class="btn btn-cyan btn-sm" id="btn-ws-sync-dns" data-tip="Subscribe every enabled DNS server (Pi-hole v6, Technitium, AdGuard Home) to AegisShield's dynamic blocklist URL and push all user Safe Overrides.">Sync All DNS Now</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Name</th><th>Provider</th><th>URL</th><th>Status</th><th>Actions</th></tr></thead>
+                  <tbody id="ws-dns-tbody"></tbody>
+                </table>
+              </div>
+              <details style="margin-top:12px;">
+                <summary style="cursor:pointer; font-weight:600; color:var(--accent);">+ Add DNS Server</summary>
+                <form id="ws-dns-form" style="margin-top:10px;">
+                  <div class="form-row">
+                    <div><label>Name</label><input id="dns-name" required placeholder="Pi-hole Backup (pihole-02)" /></div>
+                    <div><label>Provider</label><select id="dns-prov"><option value="pihole_v6">Pi-hole v6</option><option value="technitium">Technitium DNS</option><option value="adguard_home">AdGuard Home</option><option value="nextdns">NextDNS</option><option value="aegisdns">AegisDNS</option></select></div>
+                  </div>
+                  <div class="form-row">
+                    <div><label>URL</label><input id="dns-url" required placeholder="http://192.168.0.2" /></div>
+                    <div><label>User (optional)</label><input id="dns-user" placeholder="admin" /></div>
+                    <div><label>Password / API Key</label><input id="dns-secret" type="password" placeholder="••••••" /></div>
+                  </div>
+                  <button class="btn btn-primary btn-sm" type="submit">Save DNS Connector</button>
+                </form>
+              </details>
+            </div>
+
+            <div class="glass panel">
+              <div class="panel-head">
+                <h3>Internet Malicious Site Feeds</h3>
+                <button class="btn btn-primary btn-sm" id="btn-ws-scrape" data-tip="Pull the latest malicious, phishing, ransomware, and cryptominer websites from all enabled internet feeds while preserving every site you marked safe.">Scrape Internet Malicious Sites Now</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Feed</th><th>Cat</th><th>Domains</th><th>Last Sync</th></tr></thead>
+                  <tbody id="ws-feeds-tbody"></tbody>
+                </table>
+              </div>
+              <details style="margin-top:12px;">
+                <summary style="cursor:pointer; font-weight:600; color:var(--accent);">+ Add Custom Threat Feed</summary>
+                <form id="ws-feed-form" style="margin-top:10px;">
+                  <div class="form-row">
+                    <div><label>Name</label><input id="wf-name" required placeholder="Custom Threat List" /></div>
+                    <div><label>Format</label><select id="wf-fmt"><option value="domains">domains</option><option value="hosts">hosts</option><option value="adblock">adblock</option><option value="urls">urls</option></select></div>
+                  </div>
+                  <div class="form-row">
+                    <div><label>Feed URL</label><input id="wf-url" required placeholder="https://example.com/blocklist.txt" /></div>
+                    <div><label>Category</label><input id="wf-cat" value="malware" /></div>
+                  </div>
+                  <button class="btn btn-primary btn-sm" type="submit">Add Feed</button>
+                </form>
+              </details>
+            </div>
+          </div>
+
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>Blocked Malicious Sites &amp; User Safe Overrides</h3>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <input id="ws-search" placeholder="Search domain..." style="width:210px;" />
+                <select id="ws-status-filter" style="width:auto;">
+                  <option value="">All</option>
+                  <option value="blocked">Blocked</option>
+                  <option value="allowed">Safe Allowed</option>
+                </select>
+                <button class="btn btn-sm" id="btn-ws-filter">Filter</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Domain</th><th>Status</th><th>Category</th><th>Source / Reason</th><th>Action</th></tr></thead>
+                <tbody id="ws-domains-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. IDS & PLAYBOOKS -->
+        <section id="view-ids" class="view-section">
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>Live Network IDS Alerts (Built-in + Suricata EVE-JSON)</h3>
+              <div style="display:flex; gap:8px;">
+                <button class="btn btn-sm btn-cyan" id="btn-sim-suricata" data-tip="Inject a sample Suricata EVE-JSON alert to test real-time IDS ingestion, WebSocket broadcasting, and automated playbooks.">Simulate Suricata EVE Alert</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Severity</th><th>Source</th><th>SID</th><th>Message</th><th>Src → Dst</th><th>Action</th><th>Status</th></tr></thead>
+                <tbody id="ids-events-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="glass panel">
+              <div class="panel-head"><h3>IDS Detection Rules</h3></div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>SID</th><th>Rule</th><th>Severity</th><th>Auto Action</th><th>Enabled</th></tr></thead>
+                  <tbody id="ids-rules-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="glass panel">
+              <div class="panel-head"><h3>Automated Playbooks (Forti-Style SOAR)</h3></div>
+              <div id="playbooks-list" class="feed-list" style="max-height:240px; margin-bottom:14px;"></div>
+              <div class="panel-head" style="margin-top:8px;"><h3>Blocked IPs</h3></div>
+              <div class="form-row">
+                <div><input id="block-ip-input" placeholder="203.0.113.55" /></div>
+                <div><input id="block-ip-reason" placeholder="Reason" value="Suspicious recon" /></div>
+                <div><button class="btn btn-danger btn-sm" id="btn-block-ip" style="width:100%; justify-content:center;">Block IP</button></div>
+              </div>
+              <div id="blocked-ips-list" class="feed-list" style="max-height:180px;"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. CROSS-VLAN SCANNER -->
+        <section id="view-vlans" class="view-section">
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>Cross-VLAN Network &amp; Exposure Scanner</h3>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <select id="scan-relay-target" style="width:auto;">
+                  <option value="">Direct Control Plane (Self-Hosted LAN)</option>
+                </select>
+                <select id="scan-profile" style="width:auto;">
+                  <option value="fast">Fast Profile (9 key ports)</option>
+                  <option value="standard">Standard Profile (29 ports + Banners/TLS)</option>
+                </select>
+                <button class="btn btn-primary btn-sm" id="btn-scan-all-vlans" data-tip="Sweep checked VLANs (or all 13 VLANs if none are checked) directly or via your chosen Private Relay Sensor. Live progress streams in the Work Console.">Scan Selected / All VLANs</button>
+              </div>
+            </div>
+            <div class="form-row">
+              <div><label>Quick Single CIDR Scan (RFC1918 / Loopback)</label><input id="custom-cidr" placeholder="127.0.0.1/32 or 192.168.0.0/24" /></div>
+              <div style="display:flex; align-items:flex-end;"><button class="btn btn-cyan btn-sm" id="btn-scan-custom">Scan CIDR Now</button></div>
+            </div>
+            <div id="vlan-scan-progress-wrap" style="display:none; margin:12px 0;">
+              <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:4px;">
+                <span id="vlan-scan-label">Scanning...</span><span id="vlan-scan-pct">0%</span>
+              </div>
+              <div class="progress-bar"><div class="progress-fill active" id="vlan-scan-fill"></div></div>
+              <div id="vlan-live-log" class="work-log" style="margin-top:8px;"></div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th><input type="checkbox" id="vlan-select-all" /></th><th>Tag</th><th>VLAN Name</th><th>CIDR</th><th>Zone</th><th>Hosts</th><th>Last Scanned</th><th>Del</th></tr></thead>
+                <tbody id="vlans-tbody"></tbody>
+              </table>
+            </div>
+            <details style="margin-top:14px;">
+              <summary style="cursor:pointer; font-weight:600; color:var(--accent);">+ Add Custom VLAN / Subnet</summary>
+              <form id="add-vlan-form" style="margin-top:12px;">
+                <div class="form-row">
+                  <div><label>Tag</label><input id="v-tag" type="number" min="0" max="4094" required value="100" /></div>
+                  <div><label>Name</label><input id="v-name" required placeholder="Branch Office" /></div>
+                  <div><label>CIDR</label><input id="v-cidr" required placeholder="10.10.0.0/24" /></div>
+                  <div><label>Zone</label><select id="v-zone"><option value="trusted">trusted</option><option value="management">management</option><option value="servers">servers</option><option value="iot">iot</option><option value="guest">guest</option><option value="dmz">dmz</option><option value="k3s">k3s</option></select></div>
+                </div>
+                <button class="btn btn-primary btn-sm" type="submit">Add VLAN</button>
+              </form>
+            </details>
+          </div>
+
+          <div class="glass panel">
+            <div class="panel-head"><h3>Interactive VLAN Zone Topology Map</h3></div>
+            <svg id="vlan-topo-svg" width="100%" height="260" viewBox="0 0 920 260" style="background:#040812; border-radius:10px; border:1px solid var(--border);"></svg>
+          </div>
+
+          <div class="glass panel">
+            <div class="panel-head"><h3>Discovered Network Hosts &amp; Risk Posture</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>IP</th><th>MAC / Vendor</th><th>Hostname / OS</th><th>Open Ports</th><th>Risk Score</th><th>Findings</th><th>Tag</th></tr></thead>
+                <tbody id="hosts-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5B. PRIVATE NETWORK RELAYS -->
+        <section id="view-relays" class="view-section">
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>Private Network Relay Sensors (NAT-Traversing LAN Scanners)</h3>
+              <button class="btn btn-primary btn-sm" id="btn-gen-relay-cmd">+ Deploy New Relay Sensor</button>
+            </div>
+            <p style="color:var(--muted); font-size:0.86rem; margin-bottom:12px;">
+              Deploy an outbound-only Relay Sensor inside any private customer network or remote VLAN site to execute cross-VLAN scans and forward local Suricata/ARP IDS telemetry with zero open inbound ports.
+            </p>
+            <div id="relay-deploy-box" style="display:none; margin-bottom:14px;">
+              <div class="grid-2">
+                <div><label>Windows Silent Relay Installer</label><div class="code-block" id="relay-cmd-win"></div></div>
+                <div><label>Linux systemd Relay Installer</label><div class="code-block" id="relay-cmd-lnx"></div></div>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Name / Site</th><th>Hostname / OS</th><th>IP</th><th>Reachable CIDRs</th><th>Jobs</th><th>Status</th><th>Last Seen</th><th>Action</th></tr></thead>
+                <tbody id="relays-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5C. AUTONOMOUS AI TEAMS, QA, PATCHING & THREAT INTEL -->
+        <section id="view-ai_teams" class="view-section">
+          <div class="grid-2">
+            <div class="glass panel" style="border-color:rgba(34,197,94,0.4);">
+              <div class="panel-head">
+                <h3>Team 1: Hardening, QA &amp; Patching</h3>
+                <button class="btn btn-primary btn-sm" id="btn-run-team1" data-tip="Run Sentinel-Auditor (AST code + fleet hardening scan) followed by Forge-QA (automated pytest suite with AI root-cause diagnosis).">Run Audit + QA Now</button>
+              </div>
+              <p style="color:var(--muted); font-size:0.82rem; margin-bottom:10px;">
+                <strong>Sentinel-Auditor</strong> (AST + fleet hardening) · <strong>Forge-QA</strong> (continuous pytest) · <strong>PatchSmith-Releaser</strong> (QA-gated patches w/ rollback)
+              </p>
+              <div id="ai-team1-stats" class="feed-list" style="max-height:140px;"></div>
+            </div>
+            <div class="glass panel" style="border-color:rgba(6,182,212,0.4);">
+              <div class="panel-head">
+                <h3>Team 2: Internet CVE &amp; IOC Scrapers</h3>
+                <button class="btn btn-cyan btn-sm" id="btn-run-team2" data-tip="Scrape live CISA KEV CVEs, OSV.dev Python dependency advisories, and Abuse.ch Feodo C2 IPs, correlate against your fleet, and auto-block verified public C2 IPs.">Scrape Live CVEs &amp; Auto-Patch</button>
+              </div>
+              <p style="color:var(--muted); font-size:0.82rem; margin-bottom:10px;">
+                <strong>CISA-KEV-Harvester</strong> · <strong>OSV-Dependency-Scout</strong> · <strong>AbuseCH-IOC-Scraper</strong> · <strong>VulnPatch-Correlator</strong>
+              </p>
+              <div id="ai-team2-stats" class="feed-list" style="max-height:140px;"></div>
+            </div>
+          </div>
+
+          <div class="glass panel" id="ai-live-panel" style="display:none; border-color:rgba(34,197,94,0.35);">
+            <div class="panel-head"><h3>Live AI Team Work Stream</h3><span class="badge badge-ok">Showing Work</span></div>
+            <div id="ai-live-log" class="work-log" style="max-height:180px;"></div>
+          </div>
+
+          <div class="glass panel">
+            <div class="panel-head"><h3>Patch Proposals (QA-Gated w/ Atomic Rollback)</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Severity</th><th>Agent</th><th>Category</th><th>Title / Target</th><th>Status</th><th>QA Output</th><th>Actions</th></tr></thead>
+                <tbody id="patches-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="glass panel">
+            <div class="panel-head"><h3>Scraped Vulnerabilities, CISA KEV &amp; AST Findings</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>CVE / ID</th><th>Source</th><th>Severity</th><th>Title &amp; Component</th><th>Matched Assets</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody id="vulns-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="glass panel">
+              <div class="panel-head"><h3>Continuous QA Runs (Forge-QA)</h3></div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Status</th><th>Tests</th><th>Duration</th><th>Triggered By</th><th>Date</th></tr></thead>
+                  <tbody id="qa-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="glass panel">
+              <div class="panel-head"><h3>Semantic Releases &amp; Fleet Auto-Update</h3></div>
+              <form id="release-form" style="margin-bottom:10px;">
+                <div class="form-row">
+                  <div><input id="rel-ver" placeholder="3.0.1" required /></div>
+                  <div><select id="rel-chan"><option value="stable">stable</option><option value="canary">canary</option></select></div>
+                  <div><button class="btn btn-primary btn-sm" type="submit" style="width:100%; justify-content:center;">Publish Release</button></div>
+                </div>
+                <input id="rel-log" placeholder="Changelog summary..." required />
+              </form>
+              <div id="releases-list" class="feed-list" style="max-height:180px;"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. POLICIES -->
+        <section id="view-policies" class="view-section">
+          <div class="glass panel">
+            <div class="panel-head"><h3>Create Hardening Policy (GravityZone-Style)</h3></div>
+            <form id="policy-form">
+              <div class="form-row">
+                <div><label>Policy Name</label><input id="pol-name" required placeholder="Zero-Trust Workstation" /></div>
+                <div><label>Scan Schedule</label><select id="pol-sched"><option value="hourly">Hourly</option><option value="daily" selected>Daily</option><option value="weekly">Weekly</option></select></div>
+              </div>
+              <div class="inline-checks">
+                <label><input type="checkbox" id="pol-rt" checked /> Realtime Protection</label>
+                <label><input type="checkbox" id="pol-canary" checked /> Ransomware Canary</label>
+                <label><input type="checkbox" id="pol-asr" checked /> Windows ASR</label>
+                <label><input type="checkbox" id="pol-fw" checked /> Firewall Enforced</label>
+                <label><input type="checkbox" id="pol-ids" checked /> Host IDS</label>
+                <label><input type="checkbox" id="pol-aq" checked /> Auto-Quarantine</label>
+                <label><input type="checkbox" id="pol-iso" /> Auto-Isolate on Critical</label>
+              </div>
+              <button class="btn btn-primary btn-sm" type="submit">Create Policy</button>
+            </form>
+          </div>
+          <div class="glass panel">
+            <div class="panel-head"><h3>Active Policies</h3></div>
+            <div id="policies-list" class="grid-2"></div>
+          </div>
+        </section>
+
+        <!-- 7. INSTALLERS & TOKENS -->
+        <section id="view-installers" class="view-section">
+          <div class="glass panel">
+            <div class="panel-head"><h3>Generate Short-Lived Enrollment Token</h3></div>
+            <form id="token-form">
+              <div class="form-row">
+                <div><label>Label</label><input id="tok-label" required placeholder="Office Workstations Batch" /></div>
+                <div><label>Max Uses</label><input id="tok-uses" type="number" min="1" max="500" value="10" /></div>
+                <div><label>TTL (Hours)</label><input id="tok-ttl" type="number" min="1" max="720" value="24" /></div>
+                <div style="display:flex; align-items:flex-end;"><button class="btn btn-primary" type="submit" style="width:100%; justify-content:center;">Create Token</button></div>
+              </div>
+            </form>
+            <div id="new-token-box" style="display:none; margin-top:14px;">
+              <p style="font-size:0.82rem; color:#86efac; margin-bottom:6px;">Token created (shown once — copy now):</p>
+              <div class="code-block" id="new-token-val" style="margin-bottom:10px;"></div>
+              <div class="grid-3">
+                <div><label>Universal Auto-Detect (Linux/macOS/FreeBSD/Android)</label><div class="code-block" id="tok-cmd-uni"></div></div>
+                <div><label>Windows 10/11/Server (Zero-Popup)</label><div class="code-block" id="tok-cmd-win"></div></div>
+                <div><label>macOS (Apple Silicon &amp; Intel launchd)</label><div class="code-block" id="tok-cmd-mac"></div></div>
+                <div><label>Linux (Debian/RHEL/Arch/Alpine)</label><div class="code-block" id="tok-cmd-lnx"></div></div>
+                <div><label>FreeBSD / OPNsense / pfSense</label><div class="code-block" id="tok-cmd-bsd"></div></div>
+                <div><label>Docker Container Agent</label><div class="code-block" id="tok-cmd-docker"></div></div>
+                <div><label>Kubernetes / K3s DaemonSet</label><div class="code-block" id="tok-cmd-k8s"></div></div>
+                <div><label>Android (Termux ARM64)</label><div class="code-block" id="tok-cmd-and"></div></div>
+                <div><label>iOS / macOS MDM Profile</label><div class="code-block" id="tok-cmd-ios"></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>Enrollment Tokens</h3>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <a class="btn btn-sm btn-cyan" href="{{ github_releases_url }}" target="_blank" data-tip="Download versioned all-OS release bundles, installers, and SHA256SUMS.txt from GitHub Releases.">GitHub Releases (v{{ version }})</a>
+                <a class="btn btn-sm" href="/api/installers/bundle.zip">Download Bundle (.zip)</a>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Label</th><th>Uses</th><th>Expires</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody id="tokens-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 8. AUDIT & SIEM -->
+        <section id="view-audit" class="view-section">
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>Immutable Audit Trail &amp; SIEM Export</h3>
+              <div style="display:flex; gap:8px;">
+                <a class="btn btn-sm btn-cyan" href="/api/siem/export?fmt=cef">Export CEF (Syslog)</a>
+                <a class="btn btn-sm" href="/api/siem/export?fmt=json">Export JSON</a>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Target</th><th>IP</th></tr></thead>
+                <tbody id="audit-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 9. SETTINGS & SAAS MANAGEMENT -->
+        <section id="view-settings" class="view-section">
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>Plan, Quotas &amp; Subscription</h3>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button class="btn btn-sm" onclick="switchPlan('free')">Free</button>
+                <button class="btn btn-sm btn-primary" onclick="switchPlan('pro')">Pro</button>
+                <button class="btn btn-sm btn-cyan" onclick="switchPlan('enterprise')">Enterprise</button>
+                <button class="btn btn-sm" onclick="switchPlan('self_hosted')">Self-Hosted</button>
+              </div>
+            </div>
+            <div id="plan-usage-grid" class="kpi-grid"></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="glass panel">
+              <h3 style="margin-bottom:12px;">Organization Profile</h3>
+              <div id="org-profile-info" style="font-size:0.9rem; color:var(--muted);"></div>
+              <hr style="border:0; border-top:1px solid var(--border); margin:16px 0;" />
+              <h3 style="margin-bottom:10px;">Rotate Admin Password</h3>
+              <form id="pw-form">
+                <div style="margin-bottom:10px;"><label>Current Password</label><input id="pw-cur" type="password" required /></div>
+                <div style="margin-bottom:12px;"><label>New Password (8+ chars)</label><input id="pw-new" type="password" minlength="8" required /></div>
+                <button class="btn btn-primary btn-sm" type="submit">Update Password</button>
+              </form>
+            </div>
+
+            <div class="glass panel">
+              <h3 style="margin-bottom:10px;">Team Members (RBAC)</h3>
+              <form id="team-user-form" style="margin-bottom:12px;">
+                <div class="form-row">
+                  <div><input id="tu-name" placeholder="Name" required /></div>
+                  <div><input id="tu-email" type="email" placeholder="user@company.com" required /></div>
+                </div>
+                <div class="form-row">
+                  <div><select id="tu-role"><option value="analyst">analyst</option><option value="viewer">viewer</option><option value="admin">admin</option></select></div>
+                  <div><input id="tu-pass" type="password" minlength="8" placeholder="Temp password (8+)" required /></div>
+                  <div><button class="btn btn-primary btn-sm" type="submit" style="width:100%; justify-content:center;">Invite Member</button></div>
+                </div>
+              </form>
+              <div id="team-users-list" class="feed-list" style="max-height:180px;"></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="glass panel">
+              <div class="panel-head"><h3>Scoped API Keys</h3></div>
+              <form id="apikey-form" style="margin-bottom:10px;">
+                <div class="form-row">
+                  <div><input id="ak-name" placeholder="CI / SIEM Integration" required /></div>
+                  <div><select id="ak-scope"><option value="read,write">Read + Write</option><option value="read">Read-Only</option></select></div>
+                  <div><button class="btn btn-cyan btn-sm" type="submit" style="width:100%; justify-content:center;">Generate Key</button></div>
+                </div>
+              </form>
+              <div id="new-apikey-box" class="code-block" style="display:none; margin-bottom:10px;"></div>
+              <div id="apikeys-list" class="feed-list" style="max-height:180px;"></div>
+            </div>
+
+            <div class="glass panel">
+              <div class="panel-head"><h3>HMAC Alert Webhooks (SSRF-Protected)</h3></div>
+              <form id="webhook-form" style="margin-bottom:10px;">
+                <div class="form-row">
+                  <div><input id="wh-name" placeholder="Slack / SIEM Hook" required /></div>
+                  <div><input id="wh-url" placeholder="https://hooks.example.com/aegis" required /></div>
+                  <div><button class="btn btn-primary btn-sm" type="submit" style="width:100%; justify-content:center;">Add Webhook</button></div>
+                </div>
+              </form>
+              <div id="new-wh-secret" class="code-block" style="display:none; margin-bottom:10px;"></div>
+              <div id="webhooks-list" class="feed-list" style="max-height:180px;"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Quick Add Host / Workstation Modal -->
+  <div id="add-host-modal" class="auth-overlay" style="display:none;">
+    <div class="glass auth-card" style="max-width:740px; width:94%;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <div>
+          <h3 style="font-size:1.18rem;">Add Host / Workstation to MDM Fleet</h3>
+          <p style="font-size:0.8rem; color:var(--muted);">A single-use enrollment token is generated automatically — pick your OS and copy or download the installer.</p>
+        </div>
+        <button type="button" class="btn btn-sm" onclick="closeAddHostModal()">Close</button>
+      </div>
+      <div class="form-row" style="margin-bottom:12px;">
+        <div style="grid-column:span 2;"><label>Host / Group Label (optional)</label><input id="ah-label" placeholder="Workstation Onboarding" value="Quick Add Host" /></div>
+        <div style="display:flex; align-items:flex-end;"><button type="button" class="btn btn-cyan btn-sm" id="btn-ah-regen" onclick="generateAddHostToken()" style="width:100%; justify-content:center;">New Token</button></div>
+      </div>
+      <div id="ah-token-status" style="font-size:0.78rem; color:#86efac; margin-bottom:10px;"></div>
+      <div class="os-tabs" id="ah-os-tabs">
+        <button type="button" class="os-tab active" data-os="windows" onclick="selectAddHostOS('windows')">Windows</button>
+        <button type="button" class="os-tab" data-os="macos" onclick="selectAddHostOS('macos')">macOS</button>
+        <button type="button" class="os-tab" data-os="linux" onclick="selectAddHostOS('linux')">Linux</button>
+        <button type="button" class="os-tab" data-os="freebsd" onclick="selectAddHostOS('freebsd')">FreeBSD</button>
+        <button type="button" class="os-tab" data-os="docker" onclick="selectAddHostOS('docker')">Docker</button>
+        <button type="button" class="os-tab" data-os="k8s" onclick="selectAddHostOS('k8s')">K3s / K8s</button>
+        <button type="button" class="os-tab" data-os="android" onclick="selectAddHostOS('android')">Android</button>
+        <button type="button" class="os-tab" data-os="ios" onclick="selectAddHostOS('ios')">iOS</button>
+      </div>
+      <div style="margin-top:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <label id="ah-install-label" style="margin:0;">Install &amp; Enroll Command</label>
+          <button type="button" class="btn btn-sm" onclick="copyCodeText('ah-install-cmd', this)">Copy Command</button>
+        </div>
+        <div class="code-block" id="ah-install-cmd">Generating enrollment token...</div>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
+        <a id="ah-dl-script" class="btn btn-primary btn-sm" href="/api/installers/windows.ps1" download>Download Installer Script</a>
+        <a class="btn btn-sm" href="/api/installers/bundle.zip">Download bundle.zip</a>
+        <a class="btn btn-sm btn-cyan" href="{{ github_releases_url }}" target="_blank">GitHub Releases</a>
+      </div>
+      <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <label style="margin:0; color:#fca5a5;">Clean Uninstall Command (if you ever want to remove it)</label>
+          <button type="button" class="btn btn-sm" onclick="copyCodeText('ah-uninstall-cmd', this)">Copy Uninstall</button>
+        </div>
+        <div class="code-block" id="ah-uninstall-cmd" style="color:#fca5a5;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Endpoint Detail / MDM Drawer -->
+  <div class="drawer-backdrop" id="ep-drawer-backdrop">
+    <div class="drawer">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h3 id="drawer-title">Endpoint Details</h3>
+        <button class="btn btn-sm" id="drawer-close">Close</button>
+      </div>
+      <div id="drawer-body"></div>
+    </div>
+  </div>
+
+  <!-- Persistent Docked Live Activity & Work Console (visible across all 11 views) -->
+  <div class="work-dock collapsed" id="work-dock" aria-live="polite">
+    <div class="work-dock-head" id="work-dock-toggle">
+      <div class="work-dock-title">
+        <span id="work-dock-spinner" style="display:none;" class="spinner"></span>
+        <span id="work-dock-heading">Live Activity &amp; Work Console</span>
+        <span class="badge badge-muted" id="work-dock-count">0 active</span>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button type="button" class="btn btn-sm" id="btn-clear-work" style="padding:3px 8px; font-size:0.7rem;">Clear Done</button>
+        <span id="work-dock-chevron" style="font-size:0.8rem; color:var(--muted);">▲</span>
+      </div>
+    </div>
+    <div class="work-dock-body" id="work-dock-body">
+      <div style="color:var(--muted); font-size:0.8rem; text-align:center; padding:12px;">
+        No background activity yet. Start any VLAN scan, file scan, AI audit, QA run, or CVE scrape to watch live progress and step-by-step work here.
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Fast Hover Tooltip -->
+  <div id="aegis-tooltip" role="tooltip"></div>
+
+  <!-- Ctrl+K Command Palette -->
+  <div class="cmd-backdrop" id="cmd-palette">
+    <div class="cmd-box">
+      <input class="cmd-input" id="cmd-input" placeholder="Jump to any view or run an action... (Esc to close)" autocomplete="off" />
+      <div class="cmd-list" id="cmd-list"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="/static/js/dashboard.js"></script>
+</body>
+</html>

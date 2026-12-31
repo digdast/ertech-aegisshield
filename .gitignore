@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+data/
+dist/
+build/
+*.spec
+*.egg-info/
+*.log
+.env
+*.db
+*.db-wal
+*.db-shm
+.secret_key

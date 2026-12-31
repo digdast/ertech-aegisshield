@@ -1,0 +1,55 @@
+name: CI & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Run pytest & Zero-Popup AST Audit
+    runs-on: ubuntu-latest
+    env:
+      AEGIS_AI_SCHEDULER_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run test suite
+        run: python -m pytest -v
+
+  release:
+    name: Build All-OS Installers & Publish GitHub Release
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Build release artifacts & SHA256SUMS.txt
+        run: |
+          python scripts/build_release.py --server-url https://security.ertechlab.com --out-dir "dist/${GITHUB_REF_NAME}"
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ERTech AegisShield ${{ github.ref_name }}
+          body_path: dist/${{ github.ref_name }}/RELEASE_NOTES.md
+          files: dist/${{ github.ref_name }}/*
+          generate_release_notes: true
