@@ -709,6 +709,48 @@ CREATE TABLE IF NOT EXISTS email_alert_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_email_logs_org ON email_alert_logs(org_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS sec_agent_actions (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    agent_role TEXT NOT NULL CHECK(agent_role IN ('SECOPS','SECADMIN')),
+    action_type TEXT NOT NULL,
+    target_table TEXT NOT NULL DEFAULT '',
+    target_id TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    what_changed TEXT NOT NULL DEFAULT '',
+    before_state_json TEXT NOT NULL DEFAULT '{}',
+    after_state_json TEXT NOT NULL DEFAULT '{}',
+    fabric_score_before INTEGER NOT NULL DEFAULT 0,
+    fabric_score_after INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'applied' CHECK(status IN ('applied','rolled_back','failed')),
+    reversible INTEGER NOT NULL DEFAULT 1,
+    rolled_back_at TEXT,
+    rolled_back_by TEXT,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(org_id) REFERENCES organizations(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS agent_knowledge (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    agent_role TEXT NOT NULL CHECK(agent_role IN ('SECOPS','SECADMIN','BOTH')),
+    domain TEXT NOT NULL,
+    topic TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    playbook_steps_json TEXT NOT NULL DEFAULT '[]',
+    indicators_json TEXT NOT NULL DEFAULT '[]',
+    source TEXT NOT NULL DEFAULT 'builtin_curriculum',
+    confidence INTEGER NOT NULL DEFAULT 95,
+    learned_at TEXT NOT NULL,
+    UNIQUE(org_id, domain, topic),
+    FOREIGN KEY(org_id) REFERENCES organizations(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_sec_actions_org ON sec_agent_actions(org_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sec_actions_run ON sec_agent_actions(run_id);
+CREATE INDEX IF NOT EXISTS idx_agent_know_org ON agent_knowledge(org_id, domain);
 """
 
 
@@ -1472,6 +1514,63 @@ def seed_org_remediations_and_software(conn: sqlite3.Connection, org_id: str) ->
             """,
             (org_id, config.ALERT_EMAIL_DEFAULT, config.SMTP_FROM, now),
         )
+
+    # Seed 20 deep security mastery lessons for SECOPS & SECADMIN AI Agents
+    for k in BUILTIN_AGENT_KNOWLEDGE:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO agent_knowledge (
+                id, org_id, agent_role, domain, topic, summary,
+                playbook_steps_json, indicators_json, source, confidence, learned_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'builtin_curriculum', ?, ?)
+            """,
+            (
+                new_id("knw"),
+                org_id,
+                k["agent_role"],
+                k["domain"],
+                k["topic"],
+                k["summary"],
+                json.dumps(k["steps"]),
+                json.dumps(k["indicators"]),
+                k.get("confidence", 96),
+                now,
+            ),
+        )
+
+
+BUILTIN_AGENT_KNOWLEDGE: list[dict[str, Any]] = [
+    # secops
+    {"agent_role": "SECOPS", "domain": "secops", "topic": "Alert Triage & MITRE ATT&CK Correlation", "summary": "Prioritize true-positive detections using kill-chain stage (Initial Access → Execution → Persistence → Lateral Movement → Exfiltration), asset criticality, and correlated IDS/EDR signals.", "steps": ["Group alerts by host/IP and 15-min window", "Check process parent/child tree & unsigned binaries", "Isolate high-confidence lateral movement or ransomware immediately", "Document root cause and auto-learn new IOC"], "indicators": ["T1059 Command Execution", "T1021 Remote Services", "T1486 Data Encrypted for Impact"]},
+    {"agent_role": "SECOPS", "domain": "secops", "topic": "Active Threat Containment & Blast-Radius Reduction", "summary": "Stop attacker dwell time by severing east-west traffic, blocking external C2 IPs at firewall/DNS, terminating malicious PIDs, and preserving forensic snapshots.", "steps": ["Block external attacker IP on perimeter & blocked_ips", "Reversibly isolate host allowing only control-plane tunnel", "Capture persistence Run keys, tasks & temp binaries", "Verify clean quick scan before lifting isolation"], "indicators": ["Outbound beaconing jitter", "Multiple failed logins", "Suspicious SMB 445 fan-out"]},
+    # secadmin
+    {"agent_role": "SECADMIN", "domain": "secadmin", "topic": "Zero-Trust Least Privilege & Identity Hygiene", "summary": "Enforce MFA, unique strong passwords, short-lived API/enrollment tokens, RBAC separation (viewer/analyst/admin), and SSH key-only authentication across every server.", "steps": ["Disable SSH PasswordAuthentication & PermitRootLogin", "Rotate default bootstrap passwords immediately", "Use scoped read/write API keys with expiry & revocation", "Place internal admin portals behind Cloudflare Access OTP"], "indicators": ["Default creds active", "Unscoped admin keys", "Exposed port 22 on WAN"]},
+    {"agent_role": "SECADMIN", "domain": "secadmin", "topic": "CIS Baseline & Compensating Control Governance", "summary": "Maintain 100% hardening score by enforcing firewall profiles, disk encryption, AV/EDR real-time shields, and documented compensating WAF/isolation controls for unpatched legacy assets.", "steps": ["Verify firewall default-drop inbound on every Linux host", "Audit Windows Defender Domain/Private/Public profiles", "Verify BitLocker / FileVault / LUKS disk encryption", "Attach compensating WAF rules when vendor patch lags"], "indicators": ["Disabled firewall profile", "Outdated agent version", "Missing encryption status"]},
+    # devsecops
+    {"agent_role": "SECADMIN", "domain": "devsecops", "topic": "Shift-Left SAST, Secret Scanning & CI/CD Gates", "summary": "Prevent vulnerabilities from shipping by gating every release on pytest, AST static security audits, dependency CVE scanning (OSV), and zero-secret git hygiene.", "steps": ["Scan Python AST for eval/exec/shell=True/raw subprocess", "Keep .env, tokens & device secrets strictly out of git", "Pin dependencies and verify SHA-256 on release artifacts", "Run automated rollback if post-patch QA gate fails"], "indicators": ["Hardcoded API keys", "Subprocess shell=True", "Unpinned dependency CVE"]},
+    {"agent_role": "SECADMIN", "domain": "devsecops", "topic": "Container, K3s & IaC Hardening", "summary": "Run containers non-root with read-only rootfs, drop Linux capabilities, enforce NetworkPolicies between VLAN/namespace tiers, and restrict Kubernetes API access.", "steps": ["Deny privileged pods and hostNetwork unless required", "Restrict egress with nftables/NetworkPolicy", "Scan images for critical CVEs before rollout", "Store secrets encrypted at rest with rotation"], "indicators": ["Privileged container", "Open kubelet 10250", "Wildcard egress policy"]},
+    # antivirus
+    {"agent_role": "SECOPS", "domain": "antivirus", "topic": "Multi-Engine Detection (Hash + YARA + Entropy + ClamAV)", "summary": "Combine exact SHA-256 hashes (zero false positives) with targeted regex/YARA rules, Shannon entropy analysis, and ClamAV sidecar scanning for defense in depth.", "steps": ["Hash-scan all files <=10MB including archives & binaries", "Regex/YARA-scan scripts/text obeying rule file_types", "Skip heavy regex backtracking on media/CAD/ZIP blobs", "Quarantine hits into AES-256-GCM vault with SHA manifest"], "indicators": ["EICAR test hash", "High entropy (>7.5) drops", "Obfuscated PowerShell -enc"]},
+    {"agent_role": "BOTH", "domain": "antivirus", "topic": "Living-off-the-Land Binary (LOLBin) Abuse Defense", "summary": "Detect legitimate OS tools abused by attackers: certutil downloads, mshta remote scripts, rundll32 comsvcs MiniDump, PowerShell AMSI bypass, and curl|sh droppers.", "steps": ["Monitor command-line args for download cradles & -w hidden", "Alert on rundll32 targeting lsass/comsvcs MiniDump", "Enable Defender Attack Surface Reduction (ASR) rules", "Allowlist verified admin automation explicitly"], "indicators": ["certutil -urlcache", "mshta http", "AmsiUtils reflection"]},
+    # malware
+    {"agent_role": "SECOPS", "domain": "malware", "topic": "Webshells, Reverse Shells & Persistence Mechanisms", "summary": "Hunt obfuscated PHP/ASPX/JSP webshells, interactive bash/nc/python/PowerShell reverse shells, registry Run keys, cron jobs, LaunchAgents, and /etc/ld.so.preload rootkits.", "steps": ["Audit HKCU/HKLM Run keys & non-Microsoft Scheduled Tasks", "Check /etc/ld.so.preload and unexpected cron entries", "Inspect outbound shells to ports 4444/1337/31337/5555", "Remediate file, kill PID, and rotate exposed credentials"], "indicators": ["eval(base64_decode", "bash -i >& /dev/tcp", "ld.so.preload entry"]},
+    {"agent_role": "SECOPS", "domain": "malware", "topic": "Cryptominer & Credential-Stealer Signatures", "summary": "Identify unauthorized CPU/GPU mining pools (stratum+tcp, XMRig, SRBMiner) and credential dumpers (Mimikatz sekurlsa, LSASS dumps, /etc/shadow exfiltration).", "steps": ["Alert on stratum+tcp/ssl pool args or high idle GPU/CPU", "Verify owner intent before killing legitimate miner tools", "Block mining pool domains via Pi-hole/WebShield", "Trigger immediate password reset on credential dumper hit"], "indicators": ["stratum+tcp://", "sekurlsa::logonpasswords", "procdump lsass"]},
+    # ransomware
+    {"agent_role": "BOTH", "domain": "ransomware", "topic": "7-Layer Pre-Encryption Ransomware Stop", "summary": "Defeat LockBit/Akira/BlackCat style attacks before mass encryption using canary tripwires, velocity/entropy guards, shadow-copy sabotage kill-switch, CFA, 6 ASR rules, snapshots, and SMB isolation.", "steps": ["Plant forward (!000_) + reverse (zzzz_) canary decoys", "Kill vssadmin/wbadmin/bcdedit tampering instantaneously", "Keep offline/AES-256-GCM Safe-Zone snapshots verified", "Auto-isolate lateral SMB 445 / RDP 3389 fan-out"], "indicators": ["vssadmin delete shadows", "bcdedit recoveryenabled no", ".lockbit / .akira writes"]},
+    {"agent_role": "SECADMIN", "domain": "ransomware", "topic": "Backup Immutability & Tested Recovery Drills", "summary": "Follow 3-2-1-1-0 backups with encrypted immutable snapshots and regular safe restoration drills so ransomware extortion always fails.", "steps": ["Run Safe 7-Layer Ransomware Drill periodically", "Verify SHA-256 integrity on restored snapshot files", "Keep backup creds isolated from domain admin", "Maintain offline recovery key escrow"], "indicators": ["Missing recent snapshot", "Backup catalog deletion", "Untested restore path"]},
+    # network_ids
+    {"agent_role": "SECOPS", "domain": "network_ids", "topic": "East-West VLAN Segmentation & Rogue Host Hunting", "summary": "Enforce strict isolation between Trusted/Management/Servers/K3s and untrusted IoT/Guest/Cameras/DMZ/Sandbox VLANs; investigate every unknown MAC/IP immediately.", "steps": ["Scan all 13 VLANs on schedule for drift & new ports", "Flag unexpected SMB/RDP/SSH reachability across zones", "Tag unmanaged devices as rogue until inventoried", "Verify OPNsense/Omada ACLs drop cross-zone lateral traffic"], "indicators": ["IoT talking to Mgmt VLAN", "Unknown MAC/vendor", "Port 445/3389 exposed"]},
+    {"agent_role": "SECOPS", "domain": "network_ids", "topic": "Stateful IDS, ARP Spoofing & C2 Beacon Detection", "summary": "Detect TCP port scans, auth brute-force floods, ARP IP-to-MAC flips (MITM), DNS DGA high-entropy tunneling, and periodic outbound C2 beacons.", "steps": ["Keep all 8 IDS rules enabled with auto_action tuned", "Correlate Suricata EVE alerts with built-in detectors", "Auto-block repeated external scanners via playbooks", "Investigate periodic jittered outbound beacons"], "indicators": ["ARP MAC flip", "High-entropy DNS label", "12+ distinct ports in 30s"]},
+    # web_waf
+    {"agent_role": "SECADMIN", "domain": "web_waf", "topic": "Edge + Origin Dual-Layer WAF & TLS 1.2+/HSTS", "summary": "Protect both external internet and internal split-DNS traffic by pairing Cloudflare Edge WAF/Bot Fight Mode/TLS 1.2+/HSTS with app-layer L7 anti-scanner middleware.", "steps": ["Enforce Always-Use-HTTPS, TLS 1.2+ & 1-yr HSTS", "Block /.env, /.git, /wp-login.php, /actuator & SQLi/JNDI", "Block recon UAs (sqlmap, nikto, nmap, nuclei, gobuster)", "Use CF-Connecting-IP for accurate rate-limit & banning"], "indicators": ["sqlmap/nikto UA", "${jndi: LDAP probe", "Repeated /.env 403 hits"]},
+    {"agent_role": "BOTH", "domain": "web_waf", "topic": "Malicious Domain Filtering & Safe-List Immunity", "summary": "Aggregate verified threat feeds into Pi-hole/Technitium/AdGuard/NextDNS while protecting trusted internal/business domains via scrape-immune allowlisting.", "steps": ["Refresh URLhaus, phishing & cryptominer feeds daily", "Push exact allow/deny overrides to connected DNS servers", "Verify HTTPS certificate chain & reject mixed content", "Audit newly blocked domains for false positives"], "indicators": ["Known phishing TLD", "Stratum DNS lookup", "DGA domain burst"]},
+    # endpoint_mdm
+    {"agent_role": "SECADMIN", "domain": "endpoint_mdm", "topic": "Intune-Class Compliance, Patching & App Control", "summary": "Maintain continuous compliance across Windows/macOS/Linux endpoints using silent package deployments (winget/apt/brew), live app inventory, BitLocker checks, and OS update audits.", "steps": ["Sync compliance scorecard & installed app inventory regularly", "Deploy security tools (Tailscale, Wireshark, UFW, Fail2Ban)", "Audit pending OS & winget/apt security upgrades weekly", "Remove or isolate stale/offline unmanaged agents"], "indicators": ["Non-compliant host score", "30+ pending app upgrades", "Missing AV/FW telemetry"]},
+    {"agent_role": "SECADMIN", "domain": "endpoint_mdm", "topic": "Signed Script Execution & SHA-256 Tamper Defense", "summary": "Never allow arbitrary unsigned remote commands — verify SHA-256 hashes on every OS remediation script and regex-validate every package manager identifier before execution.", "steps": ["Hash every .ps1/.sh script at save time with SHA-256", "Reject tampered scripts on endpoint agent immediately", "Validate package IDs against strict allowlist regex", "Run all Windows subprocesses hidden (CREATE_NO_WINDOW)"], "indicators": ["SHA-256 mismatch error", "Invalid package_ref chars", "Unexpected console popup"]},
+    # forensics_rollback
+    {"agent_role": "BOTH", "domain": "forensics_rollback", "topic": "Atomic Change Control & 1-Click Safe Rollback", "summary": "Every automated SECOPS/SECADMIN remediation must snapshot exact before_state JSON before mutating policies, rules, threats, CVEs, or posture so any break can be undone in 1 click.", "steps": ["Capture exact before_state & after_state on every action", "Record Fabric Score delta (before → after) transparently", "Expose single-action & full-run 1-click rollback APIs", "Write immutable audit + unified system log for every revert"], "indicators": ["Missing before_state", "Unlogged policy edit", "Failed post-fix verification"]},
+    {"agent_role": "BOTH", "domain": "forensics_rollback", "topic": "Post-Incident Learning & Continuous Self-Hardening", "summary": "Convert every detected attack, false positive, or failed fix into durable structured knowledge inside agent_knowledge so SECOPS & SECADMIN grow smarter over time.", "steps": ["Summarize attack vector, IOC, and winning fix after triage", "Persist lesson via /learn into agent_knowledge brain", "Update custom IDS/YARA rules or WAF expressions", "Share verified takeaways across all cluster AI agents"], "indicators": ["Repeat identical alert", "New exploit pattern", "False-positive tuning need"]},
+]
 
 
 def write_system_log(

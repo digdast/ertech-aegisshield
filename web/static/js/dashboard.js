@@ -22,6 +22,7 @@ const VIEW_TITLES = {
   ids: 'Network IDS, Suricata EVE & Automated Playbooks',
   vlans: 'Cross-VLAN Network & Exposure Scanner',
   relays: 'Private Network Relay Sensors (NAT-Traversing)',
+  secagents: 'SECOPS & SECADMIN Autonomous AI Agents (100% Fabric & Rollback)',
   ai_teams: 'Autonomous AI Hardening, QA, Patching & CVE Scraper Teams',
   remediations: 'Remediation Agent (FixForge) & OS Script Repository',
   policies: 'Security Policies & Hardening Profiles',
@@ -129,6 +130,7 @@ async function loadCurrentView() {
     else if (currentView === 'ids') await loadIDS();
     else if (currentView === 'vlans') await loadVlansAndHosts();
     else if (currentView === 'relays') await loadRelays();
+    else if (currentView === 'secagents') await loadSecAgents();
     else if (currentView === 'ai_teams') await loadAITeams();
     else if (currentView === 'remediations') await loadRemediations();
     else if (currentView === 'policies') await loadPolicies();
@@ -333,6 +335,11 @@ function connectWS() {
           prependSystemLogLine(msg.data);
         }
         return;
+      }
+      if (msg.type === 'secagents_updated') {
+        invalidatePrefix('/api/secagents', '/api/overview');
+        if (currentView === 'secagents') loadSecAgents();
+        if (currentView === 'overview') loadOverview();
       }
       if (msg.type === 'remediation_updated') {
         invalidatePrefix('/api/recommendations', '/api/remediations');
@@ -2013,6 +2020,7 @@ function initCommandPalette() {
     { label: 'Action: Run Safe 7-Layer Ransomware Drill', hint: 'RUN', run: () => { switchView('ransomware'); setTimeout(() => document.getElementById('btn-rw-drill')?.click(), 80); } },
     { label: 'Action: Scrape Internet Malicious Websites', hint: 'RUN', run: () => { switchView('webshield'); setTimeout(() => document.getElementById('btn-ws-scrape')?.click(), 80); } },
     { label: 'Action: Sync All Connected DNS Servers (Pi-hole)', hint: 'RUN', run: () => { switchView('webshield'); setTimeout(() => document.getElementById('btn-ws-sync-dns')?.click(), 80); } },
+    { label: 'Action: Drive Protection Fabric to 100% (SECOPS + SECADMIN)', hint: 'RUN', run: () => { switchView('secagents'); setTimeout(() => driveFabric100(), 80); } },
     { label: 'Action: Run AI Team 1 Audit + Forge-QA', hint: 'RUN', run: () => { switchView('ai_teams'); setTimeout(() => document.getElementById('btn-run-team1')?.click(), 80); } },
     { label: 'Action: Run Remediation Agent (FixForge)', hint: 'RUN', run: () => { switchView('remediations'); setTimeout(() => runRemediationAgent(false), 80); } },
     { label: 'Action: Deploy Software / Check Intune Compliance', hint: 'RUN', run: () => switchView('software') },
@@ -2070,6 +2078,121 @@ function initCommandPalette() {
     }
   });
 }
+
+/* ---------- SECOPS & SECADMIN Autonomous AI Agents ---------- */
+window.loadSecAgents = async function (fresh = false) {
+  if (fresh) invalidatePrefix('/api/secagents');
+  const roleFilter = document.getElementById('sa-act-filter')?.value || '';
+  const ov = await api('/api/secagents/overview');
+  const m = ov.metrics || {};
+  const score = m.fabric_score ?? 0;
+  document.getElementById('sa-score-text').textContent = `${score}%`;
+  const circ = 339.29;
+  const ring = document.getElementById('sa-ring');
+  ring.setAttribute('stroke-dashoffset', String(circ * (1 - score / 100)));
+  ring.setAttribute('stroke', score >= 95 ? '#22c55e' : (score >= 70 ? '#f59e0b' : '#ef4444'));
+
+  document.getElementById('sa-status-badges').innerHTML = `
+    <span class="badge ${m.open_vulnerabilities === 0 ? 'badge-ok' : 'badge-warn'}">Open CVEs: ${esc(m.open_vulnerabilities)}</span>
+    <span class="badge ${m.active_threats === 0 ? 'badge-ok' : 'badge-critical'}">Active Threats: ${esc(m.active_threats)}</span>
+    <span class="badge ${m.unack_ids === 0 ? 'badge-ok' : 'badge-warn'}">Unack IDS: ${esc(m.unack_ids)}</span>
+    <span class="badge badge-info">Brain: ${esc(m.knowledge_count)} lessons</span>
+    <span class="badge badge-muted">Applied: ${esc(ov.applied_actions_count)} · Reverted: ${esc(ov.rolled_back_count)}</span>
+  `;
+
+  const acts = (ov.actions || []).filter(a => !roleFilter || a.agent_role === roleFilter);
+  const tbody = document.getElementById('sa-actions-tbody');
+  if (tbody) {
+    tbody.innerHTML = acts.length ? acts.map(a => `<tr>
+      <td><span class="badge ${a.agent_role === 'SECOPS' ? 'badge-info' : 'badge-ok'}">${esc(a.agent_role)}</span></td>
+      <td>
+        <strong>${esc(a.title)}</strong>
+        <div style="font-size:0.74rem; color:var(--muted);">${esc(a.what_changed)}</div>
+        <details style="margin-top:4px;"><summary style="cursor:pointer; font-size:0.7rem; color:var(--dim);">View before / after snapshot</summary><pre class="code-block" style="font-size:0.68rem; max-height:140px; margin-top:4px;">${esc(JSON.stringify({ before: a.before_state, after: a.after_state }, null, 2))}</pre></details>
+      </td>
+      <td class="mono" style="font-size:0.76rem;">${esc(a.fabric_score_before)}% → <strong>${esc(a.fabric_score_after)}%</strong></td>
+      <td><span class="badge badge-${a.status === 'applied' ? 'ok' : (a.status === 'rolled_back' ? 'warn' : 'critical')}">${esc(a.status)}</span></td>
+      <td style="font-size:0.73rem; color:var(--muted);">${esc(fmtDate(a.created_at))}</td>
+      <td style="display:flex; gap:5px; flex-wrap:wrap;">
+        ${a.status === 'applied' ? `<button class="btn btn-sm btn-danger" onclick="rollbackSecAction('${esc(a.id)}')">Rollback</button>` : '<span style="font-size:0.72rem;color:var(--dim);">Reverted</span>'}
+      </td>
+    </tr>`).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">No actions yet — click <strong>Drive Protection Fabric to 100%</strong>!</td></tr>';
+  }
+
+  const recsEl = document.getElementById('sa-recs-list');
+  if (recsEl) {
+    const recs = ov.recommendations || [];
+    recsEl.innerHTML = recs.length ? recs.map(r => `<div class="feed-item"><span><span class="badge badge-${esc(r.severity)}">${esc(r.severity)}</span> <strong style="margin-left:6px;">${esc(r.title)}</strong><div style="font-size:0.74rem;color:var(--muted);">${esc(r.description)}</div></span><button class="btn btn-sm" onclick="switchView('remediations')">Open</button></div>`).join('') : '<div class="feed-item"><span style="color:#86efac;">All clear — no open recommendations!</span></div>';
+  }
+
+  const lForm = document.getElementById('sa-learn-form');
+  if (lForm && !lForm.dataset.bound) {
+    lForm.dataset.bound = '1';
+    lForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const topic = document.getElementById('sa-learn-topic').value.trim();
+      const domain = document.getElementById('sa-learn-dom').value;
+      if (!topic) return;
+      try {
+        showToast(`/learn teaching SECOPS & SECADMIN: ${topic}...`);
+        await api('/api/secagents/learn', { method: 'POST', body: JSON.stringify({ topic, domain, agent_role: 'BOTH', use_ai: true }) });
+        document.getElementById('sa-learn-topic').value = '';
+        showToast(`Learned '${topic}'!`);
+        loadSecAgentsKnowledge();
+      } catch (err) { showToast(err.message, true); }
+    });
+  }
+  loadSecAgentsKnowledge();
+};
+
+window.loadSecAgentsKnowledge = async function () {
+  const dom = document.getElementById('sa-know-domain')?.value || '';
+  const grid = document.getElementById('sa-knowledge-grid');
+  if (!grid) return;
+  const res = await api(`/api/secagents/knowledge${dom ? `?domain=${encodeURIComponent(dom)}` : ''}`);
+  grid.innerHTML = (res.lessons || []).map(l => `
+    <div class="glass feature-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px;">
+        <span class="badge badge-info">${esc(l.domain)}</span>
+        <span class="mono" style="font-size:0.68rem; color:var(--dim);">${esc(l.agent_role)} · ${esc(l.confidence)}%</span>
+      </div>
+      <h4 style="font-size:0.9rem; margin-bottom:4px;">${esc(l.topic)}</h4>
+      <p style="font-size:0.78rem; color:var(--muted); margin-bottom:6px;">${esc(l.summary)}</p>
+      <div style="font-size:0.72rem; color:var(--dim);"><strong>Steps:</strong> ${(l.playbook_steps || []).slice(0, 3).map(s => esc(s)).join(' · ')}</div>
+    </div>
+  `).join('') || '<div style="color:var(--muted);">No knowledge entries match filter.</div>';
+};
+
+window.runSecAgent = async function (which, autoFix) {
+  setWorkDockOpen(true);
+  try {
+    showToast(`Running ${which.toUpperCase()} (${autoFix ? 'Auto-Fix' : 'Audit'})...`);
+    const res = await api(`/api/secagents/${which}/run`, { method: 'POST', body: JSON.stringify({ auto_fix: autoFix }) });
+    showToast(res.summary || `${which.toUpperCase()} finished`);
+    fetchActivities();
+    loadSecAgents(true);
+  } catch (err) { showToast(err.message, true); }
+};
+
+window.driveFabric100 = async function () {
+  setWorkDockOpen(true);
+  try {
+    showToast('Running SECOPS + SECADMIN to drive Protection Fabric to 100%...');
+    const res = await api('/api/secagents/drive-100', { method: 'POST' });
+    showToast(res.summary || 'Fabric drive complete!');
+    fetchActivities();
+    loadSecAgents(true);
+  } catch (err) { showToast(err.message, true); }
+};
+
+window.rollbackSecAction = async function (actionId) {
+  if (!confirm('Roll back this agent fix to its exact prior state?')) return;
+  try {
+    const res = await api(`/api/secagents/actions/${encodeURIComponent(actionId)}/rollback`, { method: 'POST' });
+    showToast(`Rolled back '${res.title}' — Fabric now ${res.fabric_score}%`);
+    loadSecAgents(true);
+  } catch (err) { showToast(err.message, true); }
+};
 
 /* ---------- Remediation Agent & OS Script Repository ---------- */
 let cachedScripts = [];

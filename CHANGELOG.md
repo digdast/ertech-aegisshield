@@ -2,6 +2,15 @@
 
 All notable changes to **ERTech AegisShield** follow Semantic Versioning.
 
+## [3.8.0] - 2026-12-31
+### Added
+- **Autonomous `SECOPS` & `SECADMIN` AI Agents (`view-secagents`):**
+  - **`SECOPS` Agent:** Hunts threats, enables disabled IDS rules & SOAR playbooks, auto-blocks external attacker IPs, triages/remediates active threats, acknowledges reviewed IDS alerts, and logs operational recommendations.
+  - **`SECADMIN` Agent:** Hardens policies, closes open CVEs with compensating-control rationale, brings endpoint posture baselines to 100%, ensures critical email alerts remain active, and generates DevSecOps recommendations.
+  - **1-Click Drive to 100% Protection Fabric** (`POST /api/secagents/drive-100`).
+- **Full Before/After Action Audit & 1-Click Rollback:** Every `SECOPS`/`SECADMIN` action saves exact `before_state_json`, `after_state_json`, and `fabric_score_before → fabric_score_after` in `sec_agent_actions` with single-action and full-run lossless rollback.
+- **`/learn` Deep Security Knowledge Brain (`agent_knowledge`):** Pre-seeded **20 mastery lessons** across `secops`, `secadmin`, `devsecops`, `antivirus`, `malware`, `ransomware`, `network_ids`, `web_waf`, `endpoint_mdm`, and `forensics_rollback`, plus live `/learn` ingestion (`POST /api/secagents/learn`) via local Ollama + fallback synthesis.
+
 ## [3.7.0] - 2026-12-31
 ### Security & Added
 - **Multi-Layer Cloudflare Edge & WAF Hardening:** Enabled TLS 1.2+ minimum, HSTS (1 yr + subdomains + nosniff), Always-Use-HTTPS, Bot Fight Mode, upgraded `drumnrace.com` Flexible→Full SSL, `ertechhome.com` security level to High, and deployed custom WAF rules blocking sensitive probes (`/.env`, `/.git`, `/wp-login.php`, `/phpmyadmin`), SQLi/XSS/Log4Shell URIs, and recon scanners (`sqlmap`, `nikto`, `nmap`, `nuclei`, etc.) across all 4 domains.

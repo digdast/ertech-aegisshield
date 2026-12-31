@@ -71,6 +71,7 @@
       <div class="nav-group-label">Network &amp; AI</div>
       <button class="nav-item" data-view="vlans" data-tip="Scan all 13 ERTechLab VLANs or custom RFC1918 CIDRs for open ports, banners, TLS issues, rogue devices, and isolation breaches."><span>&#127760;</span><span class="nav-label">Cross-VLAN Scanner</span></button>
       <button class="nav-item" data-view="relays" data-tip="Deploy outbound-only NAT-traversing Private Network Relay Sensors to scan customer LANs with zero open inbound firewall ports."><span>&#128225;</span><span class="nav-label">Network Relays</span></button>
+      <button class="nav-item" data-view="secagents" data-tip="Autonomous SECOPS &amp; SECADMIN AI Agents: drive Protection Fabric to 100%, close CVEs, inspect exact before/after diffs, 1-click Rollback &amp; /learn Security Brain."><span>&#128737;</span><span class="nav-label">SECOPS &amp; SECADMIN</span></button>
       <button class="nav-item" data-view="ai_teams" data-tip="Autonomous AI Teams: Team 1 (AST hardening, pytest QA, QA-gated patching w/ rollback) &amp; Team 2 (live CISA KEV/OSV/Abuse.ch scrapers)."><span>&#129302;</span><span class="nav-label">AI Teams &amp; Patching</span></button>
       <button class="nav-item" data-view="remediations" data-tip="Autonomous Remediation Agent (FixForge): OS-specific recommendations, 1-click Auto-Fix with verification, and SHA-256 verified .ps1/.sh Script Repository."><span>&#128295;</span><span class="nav-label">Remediation &amp; Scripts</span></button>
       <div class="nav-group-label">Governance</div>
@@ -729,6 +730,100 @@
               <div class="panel-head"><h3>Recent Software Deployments</h3></div>
               <div class="feed-list" id="sw-deployments-list" style="max-height:240px;"></div>
             </div>
+          </div>
+        </section>
+
+        <!-- 6A. SECOPS & SECADMIN AI AGENTS -->
+        <section id="view-secagents" class="view-section">
+          <div class="glass panel gauge-wrap" style="border-color:rgba(34,197,94,0.45);">
+            <svg width="132" height="132" viewBox="0 0 132 132" aria-label="SECOPS/SECADMIN Fabric Score">
+              <circle cx="66" cy="66" r="54" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="12" />
+              <circle id="sa-ring" cx="66" cy="66" r="54" fill="none" stroke="#22c55e" stroke-width="12"
+                stroke-linecap="round" stroke-dasharray="339.29" stroke-dashoffset="0" transform="rotate(-90 66 66)" />
+              <text id="sa-score-text" x="66" y="64" text-anchor="middle" fill="var(--text)" font-size="28" font-weight="800">--</text>
+              <text x="66" y="84" text-anchor="middle" fill="var(--muted)" font-size="10" font-weight="600">FABRIC %</text>
+            </svg>
+            <div style="flex:1; min-width:260px;">
+              <h3 style="margin-bottom:6px;">Autonomous SECOPS &amp; SECADMIN AI Agents</h3>
+              <p style="color:var(--muted); font-size:0.86rem; margin-bottom:10px;">
+                Two specialized autonomous defenders working continuously to keep your Protection Fabric at <strong>100%</strong> with <strong>0 open vulnerabilities</strong> — every single fix logs exact before/after state for <strong>1-click Rollback</strong>.
+              </p>
+              <div id="sa-status-badges" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;"></div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                <button class="btn btn-primary btn-sm" onclick="driveFabric100()">&#128640; Drive Protection Fabric to 100%</button>
+                <button class="btn btn-cyan btn-sm" onclick="loadSecAgents(true)">Refresh Status</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:18px;">
+            <div class="glass panel">
+              <div class="panel-head"><h3>&#128373;&#65039; SECOPS Agent</h3><span class="badge badge-info">Ops &amp; Defense</span></div>
+              <p style="font-size:0.82rem; color:var(--muted); margin-bottom:12px;">Threat hunting, malware/AV triage, IDS rule &amp; playbook enforcement, external attacker IP auto-blocking, and incident containment.</p>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" onclick="runSecAgent('secops', true)">Run SECOPS (Auto-Fix)</button>
+                <button class="btn btn-sm" onclick="runSecAgent('secops', false)">Audit Only</button>
+              </div>
+            </div>
+            <div class="glass panel">
+              <div class="panel-head"><h3>&#128737;&#65039; SECADMIN Agent</h3><span class="badge badge-ok">DevSecOps &amp; Policy</span></div>
+              <p style="font-size:0.82rem; color:var(--muted); margin-bottom:12px;">Policy hardening, compensating-control CVE mitigation &amp; closure, endpoint posture governance, and critical alerting verification.</p>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" onclick="runSecAgent('secadmin', true)">Run SECADMIN (Auto-Fix)</button>
+                <button class="btn btn-sm" onclick="runSecAgent('secadmin', false)">Audit Only</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>Action Audit Ledger &amp; 1-Click Rollback</h3>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <select id="sa-act-filter" style="width:auto;" onchange="loadSecAgents()">
+                  <option value="">All Agents</option>
+                  <option value="SECOPS">SECOPS Only</option>
+                  <option value="SECADMIN">SECADMIN Only</option>
+                </select>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Agent</th><th>Fix Applied &amp; Diff</th><th>Fabric Delta</th><th>Status</th><th>Time</th><th>Rollback</th></tr></thead>
+                <tbody id="sa-actions-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="glass panel">
+            <div class="panel-head"><h3>Recommendations from SECOPS &amp; SECADMIN</h3></div>
+            <div class="feed-list" id="sa-recs-list"></div>
+          </div>
+
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>/learn Deep Security Knowledge Brain (SecOps · SecAdmin · DevSecOps · AV · Malware)</h3>
+              <select id="sa-know-domain" style="width:auto;" onchange="loadSecAgentsKnowledge()">
+                <option value="">All Domains</option>
+                <option value="secops">secops</option>
+                <option value="secadmin">secadmin</option>
+                <option value="devsecops">devsecops</option>
+                <option value="antivirus">antivirus</option>
+                <option value="malware">malware</option>
+                <option value="ransomware">ransomware</option>
+                <option value="network_ids">network_ids</option>
+                <option value="web_waf">web_waf</option>
+                <option value="endpoint_mdm">endpoint_mdm</option>
+                <option value="forensics_rollback">forensics_rollback</option>
+              </select>
+            </div>
+            <form id="sa-learn-form" style="margin-bottom:14px;">
+              <div class="form-row">
+                <div style="grid-column:span 2;"><input id="sa-learn-topic" required placeholder="Teach new topic (e.g. Zero-day Log4Shell mitigation, Kerberoasting defense, eBPF threat hunting)..." /></div>
+                <div><select id="sa-learn-dom"><option value="secops">secops</option><option value="secadmin">secadmin</option><option value="devsecops">devsecops</option><option value="antivirus">antivirus</option><option value="malware">malware</option><option value="ransomware">ransomware</option><option value="network_ids">network_ids</option><option value="web_waf">web_waf</option><option value="endpoint_mdm">endpoint_mdm</option></select></div>
+                <div><button class="btn btn-cyan btn-sm" type="submit" style="width:100%; justify-content:center;">/learn Topic</button></div>
+              </div>
+            </form>
+            <div id="sa-knowledge-grid" class="grid-2"></div>
           </div>
         </section>
 

@@ -39,7 +39,7 @@ INSTALLERS_DIR = BASE_DIR / "installers"
 PACKAGES_DIR = BASE_DIR / "dist" / "packages"
 
 APP_NAME = "ERTech AegisShield"
-APP_VERSION = "3.7.0"
+APP_VERSION = "3.8.0"
 APP_RELEASE_DATE = os.getenv("AEGIS_RELEASE_DATE", "2026-12-31")
 ENDPOINT_OFFLINE_SEC = int(os.getenv("AEGIS_ENDPOINT_OFFLINE_SEC", "90"))
 HIDE_DOCS = os.getenv("AEGIS_HIDE_DOCS", "false").lower() in ("1", "true", "yes")
@@ -66,6 +66,7 @@ AI_SCHEDULER_ENABLED = os.getenv("AEGIS_AI_SCHEDULER_ENABLED", "true").lower() i
 AI_QA_INTERVAL_SEC = int(os.getenv("AEGIS_AI_QA_INTERVAL_SEC", "900"))
 AI_INTEL_INTERVAL_SEC = int(os.getenv("AEGIS_AI_INTEL_INTERVAL_SEC", "1800"))
 AI_REMEDIATION_INTERVAL_SEC = int(os.getenv("AEGIS_AI_REMEDIATION_INTERVAL_SEC", "600"))
+AI_SECAGENTS_INTERVAL_SEC = int(os.getenv("AEGIS_AI_SECAGENTS_INTERVAL_SEC", "900"))
 AI_OLLAMA_URL = os.getenv("AEGIS_OLLAMA_URL", "http://192.168.0.17:11434").rstrip("/")
 AI_OLLAMA_MODEL = os.getenv("AEGIS_OLLAMA_MODEL", "qwen3-coder:30b")
 ASSISTANT_OLLAMA_ENABLED = os.getenv("AEGIS_ASSISTANT_OLLAMA_ENABLED", "true").lower() in ("1", "true", "yes")
