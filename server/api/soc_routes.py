@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
@@ -132,16 +133,43 @@ async def clear_completed_activities(user: dict[str, Any] = Depends(get_current_
     return {"removed": removed}
 
 
+def _enrich_endpoint_liveness(d: dict[str, Any]) -> dict[str, Any]:
+    """Compute real-time online/offline status from endpoint last_seen heartbeat."""
+    db_status = str(d.get("status") or "offline")
+    last_seen_raw = d.get("last_seen")
+    ago_sec: int | None = None
+    if last_seen_raw:
+        try:
+            dt = datetime.fromisoformat(str(last_seen_raw))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            ago_sec = max(0, int((datetime.now(timezone.utc) - dt).total_seconds()))
+        except ValueError:
+            ago_sec = None
+    is_online = (
+        ago_sec is not None
+        and ago_sec <= config.ENDPOINT_OFFLINE_SEC
+        and db_status != "uninstalling"
+    )
+    d["db_status"] = db_status
+    d["is_online"] = is_online
+    d["last_seen_ago_sec"] = ago_sec
+    if db_status in ("online", "at_risk") and not is_online:
+        d["status"] = "offline"
+    return d
+
+
 # ---------- Overview ----------
 @router.get("/overview")
 async def get_overview(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     org_id = user["org_id"]
     with db_conn() as conn:
-        ep_rows = conn.execute("SELECT status, posture_score, risk_score FROM endpoints WHERE org_id = ?", (org_id,)).fetchall()
-        total_eps = len(ep_rows)
-        online_eps = sum(1 for r in ep_rows if r["status"] in ("online", "at_risk"))
-        isolated_eps = sum(1 for r in ep_rows if r["status"] == "isolated")
-        avg_posture = int(sum(r["posture_score"] for r in ep_rows) / total_eps) if total_eps else 94
+        ep_rows = conn.execute("SELECT status, posture_score, risk_score, last_seen FROM endpoints WHERE org_id = ?", (org_id,)).fetchall()
+        enriched_eps = [_enrich_endpoint_liveness(dict(r)) for r in ep_rows]
+        total_eps = len(enriched_eps)
+        online_eps = sum(1 for r in enriched_eps if r["is_online"])
+        isolated_eps = sum(1 for r in enriched_eps if r["status"] == "isolated")
+        avg_posture = int(sum(r["posture_score"] for r in enriched_eps) / total_eps) if total_eps else 94
 
         active_threats = conn.execute(
             "SELECT COUNT(*) AS c FROM threats WHERE org_id = ? AND status = 'detected'",
@@ -230,7 +258,7 @@ async def list_endpoints(user: dict[str, Any] = Depends(get_current_user)) -> di
         d = row_to_dict(r)
         if d:
             d.pop("device_secret_hash", None)
-            eps.append(d)
+            eps.append(_enrich_endpoint_liveness(d))
     return {"endpoints": eps}
 
 
@@ -260,6 +288,7 @@ async def get_endpoint(ep_id: str, user: dict[str, Any] = Depends(get_current_us
     d = row_to_dict(ep)
     if d:
         d.pop("device_secret_hash", None)
+        _enrich_endpoint_liveness(d)
     return {"endpoint": d, "commands": cmds, "threats": threats}
 
 
@@ -279,11 +308,12 @@ async def issue_mdm_command(
     now = utcnow()
     with db_conn() as conn:
         ep = conn.execute(
-            "SELECT id, hostname FROM endpoints WHERE id = ? AND org_id = ?",
+            "SELECT id, hostname, status, last_seen FROM endpoints WHERE id = ? AND org_id = ?",
             (ep_id, user["org_id"]),
         ).fetchone()
         if not ep:
             raise HTTPException(status_code=404, detail="Endpoint not found")
+        ep_info = _enrich_endpoint_liveness(row_to_dict(ep) or {})
         conn.execute(
             """
             INSERT INTO mdm_commands (id, org_id, endpoint_id, action, params_json, status, issued_by, created_at)
@@ -292,15 +322,75 @@ async def issue_mdm_command(
             (cmd_id, user["org_id"], ep_id, body.action, json.dumps(body.params), user["email"], now),
         )
         write_audit(conn, user["org_id"], user["email"], f"mdm:{body.action}", ep_id, body.params, client_ip(request))
-    ws_manager.publish_sync(user["org_id"], "mdm_command", {"id": cmd_id, "endpoint_id": ep_id, "action": body.action, "status": "pending"})
+    is_online = bool(ep_info.get("is_online"))
+    ws_manager.publish_sync(
+        user["org_id"],
+        "mdm_command",
+        {"id": cmd_id, "endpoint_id": ep_id, "action": body.action, "status": "pending", "endpoint_online": is_online},
+    )
+    step_msg = (
+        f"Queued '{body.action}' — waiting for agent poll..."
+        if is_online
+        else f"Queued '{body.action}' — WARNING: {ep['hostname']} is offline (will execute when agent reconnects)"
+    )
     activity_tracker.start(
         user["org_id"],
         "mdm",
         f"MDM '{body.action}' → {ep['hostname']}",
-        step=f"Queued '{body.action}' — waiting for agent poll...",
+        step=step_msg,
         activity_id=cmd_id,
     )
-    return {"id": cmd_id, "endpoint_id": ep_id, "action": body.action, "status": "pending", "created_at": now}
+    return {
+        "id": cmd_id,
+        "endpoint_id": ep_id,
+        "action": body.action,
+        "status": "pending",
+        "endpoint_online": is_online,
+        "created_at": now,
+    }
+
+
+@router.delete("/endpoints/{ep_id}/commands/pending")
+async def clear_pending_commands(
+    ep_id: str,
+    request: Request,
+    user: dict[str, Any] = Depends(require_role("superadmin", "admin", "analyst")),
+) -> dict[str, Any]:
+    org_id = user["org_id"]
+    with db_conn() as conn:
+        ep = conn.execute(
+            "SELECT id, hostname FROM endpoints WHERE id = ? AND org_id = ?",
+            (ep_id, org_id),
+        ).fetchone()
+        if not ep:
+            raise HTTPException(status_code=404, detail="Endpoint not found")
+        rows = conn.execute(
+            "SELECT id FROM mdm_commands WHERE endpoint_id = ? AND org_id = ? AND status IN ('pending', 'dispatched')",
+            (ep_id, org_id),
+        ).fetchall()
+        cmd_ids = [r["id"] for r in rows]
+        if cmd_ids:
+            conn.execute(
+                "DELETE FROM mdm_commands WHERE endpoint_id = ? AND org_id = ? AND status IN ('pending', 'dispatched')",
+                (ep_id, org_id),
+            )
+            write_audit(
+                conn,
+                org_id,
+                user["email"],
+                "mdm:clear_pending",
+                ep_id,
+                {"cleared": len(cmd_ids), "command_ids": cmd_ids},
+                client_ip(request),
+            )
+    for cid in cmd_ids:
+        activity_tracker.finish(cid, status="completed", step="Cleared from pending queue")
+    ws_manager.publish_sync(
+        org_id,
+        "command_result",
+        {"endpoint_id": ep_id, "action": "clear_pending", "status": "completed", "cleared": len(cmd_ids)},
+    )
+    return {"ok": True, "cleared": len(cmd_ids)}
 
 
 @router.post("/endpoints/{ep_id}/policy")

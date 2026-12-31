@@ -278,3 +278,143 @@ def test_no_raw_subprocess_calls_outside_proc_utils():
                     if isinstance(node.func.value, ast.Name) and node.func.value.id == "subprocess" and node.func.attr in forbidden:
                         violations.append(f"{py}:{node.lineno} calls subprocess.{node.func.attr}")
     assert violations == [], f"Found raw subprocess calls bypassing proc_utils: {violations}"
+
+
+def test_endpoint_offline_staleness_and_clear_pending(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    from server.database import db_conn
+
+    set_db_path(tmp_path / "mdm_stale.db")
+    rate_limiter.reset()
+    init_db()
+
+    with TestClient(app) as client:
+        assert client.post(
+            "/api/auth/login",
+            json={"email": config.BOOTSTRAP_ADMIN_EMAIL, "password": config.BOOTSTRAP_ADMIN_PASSWORD},
+        ).status_code == 200
+        tok = client.post("/api/enrollment-tokens", json={"label": "stale", "max_uses": 1, "ttl_hours": 1}).json()["token"]
+        enr = client.post(
+            "/api/agent/enroll",
+            json={"enrollment_token": tok, "hostname": "STALE-PC", "os_type": "windows", "ip_address": "192.168.0.77"},
+        ).json()
+        ep_id = enr["agent_id"]
+
+        # Fresh endpoint is online
+        ep_fresh = client.get(f"/api/endpoints/{ep_id}").json()["endpoint"]
+        assert ep_fresh["is_online"] is True
+        assert ep_fresh["status"] == "online"
+        assert client.get("/api/overview").json()["kpis"]["online_endpoints"] == 1
+
+        # Backdate last_seen by 5 minutes (> ENDPOINT_OFFLINE_SEC)
+        old_ts = (datetime.now(timezone.utc) - timedelta(seconds=config.ENDPOINT_OFFLINE_SEC + 180)).isoformat()
+        with db_conn() as conn:
+            conn.execute("UPDATE endpoints SET last_seen = ?, status = 'at_risk' WHERE id = ?", (old_ts, ep_id))
+
+        ep_stale = client.get(f"/api/endpoints/{ep_id}").json()["endpoint"]
+        assert ep_stale["is_online"] is False
+        assert ep_stale["status"] == "offline"
+        assert ep_stale["db_status"] == "at_risk"
+        assert ep_stale["last_seen_ago_sec"] >= config.ENDPOINT_OFFLINE_SEC + 170
+        assert client.get("/api/overview").json()["kpis"]["online_endpoints"] == 0
+
+        # Issuing MDM command to offline endpoint flags endpoint_online == False
+        cmd1 = client.post(f"/api/endpoints/{ep_id}/command", json={"action": "quick_scan"}).json()
+        cmd2 = client.post(f"/api/endpoints/{ep_id}/command", json={"action": "full_scan"}).json()
+        assert cmd1["endpoint_online"] is False
+        assert cmd2["endpoint_online"] is False
+        assert len(client.get(f"/api/endpoints/{ep_id}").json()["commands"]) == 2
+
+        # Clearing pending queue removes both stuck commands
+        clr = client.delete(f"/api/endpoints/{ep_id}/commands/pending").json()
+        assert clr == {"ok": True, "cleared": 2}
+        assert len(client.get(f"/api/endpoints/{ep_id}").json()["commands"]) == 0
+
+
+def test_agent_real_mdm_commands_and_progress(tmp_path, monkeypatch):
+    from agent.aegis_agent import AegisAgent
+    from agent import windows_security
+
+    set_db_path(tmp_path / "mdm_real.db")
+    rate_limiter.reset()
+    init_db()
+
+    # Create real folder with benign + custom test-signature file (avoids OS Defender deleting EICAR during pytest)
+    import hashlib
+
+    scan_dir = tmp_path / "scan_target"
+    scan_dir.mkdir()
+    (scan_dir / "clean.txt").write_text("hello world benign file", encoding="utf-8")
+    sample_bytes = b"AEGIS_UNIT_TEST_SIGNATURE_PAYLOAD_001"
+    (scan_dir / "sample.bin").write_bytes(sample_bytes)
+    sample_sha = hashlib.sha256(sample_bytes).hexdigest()
+
+    # Avoid invoking actual OS Defender full scan during unit test
+    monkeypatch.setattr(windows_security, "trigger_defender_scan", lambda full=False: {"ok": True, "scan_type": "FullScan" if full else "QuickScan", "output": "STARTED"})
+
+    with TestClient(app) as client:
+        assert client.post(
+            "/api/auth/login",
+            json={"email": config.BOOTSTRAP_ADMIN_EMAIL, "password": config.BOOTSTRAP_ADMIN_PASSWORD},
+        ).status_code == 200
+        tok = client.post("/api/enrollment-tokens", json={"label": "real-mdm", "max_uses": 1, "ttl_hours": 1}).json()["token"]
+        enr = client.post(
+            "/api/agent/enroll",
+            json={"enrollment_token": tok, "hostname": "REAL-AGENT-PC", "os_type": "windows", "ip_address": "192.168.0.88"},
+        ).json()
+        ep_id = enr["agent_id"]
+        hdrs = {"X-Agent-Id": ep_id, "X-Agent-Secret": enr["device_secret"]}
+
+        # Test progress API updates live activity tracker
+        cmd = client.post(f"/api/endpoints/{ep_id}/command", json={"action": "quick_scan", "params": {"path": str(scan_dir)}}).json()
+        polled = client.get("/api/agent/commands/poll", headers=hdrs).json()["commands"]
+        assert len(polled) == 1
+        prog = client.post(
+            f"/api/agent/commands/{cmd['id']}/progress",
+            headers=hdrs,
+            json={"percent": 55, "step": "Scanning test files...", "log": "Scanned 1/2"},
+        )
+        assert prog.status_code == 200
+        acts = client.get("/api/activities").json()["activities"]
+        matching = [a for a in acts if a["id"] == cmd["id"]]
+        assert matching and matching[0]["percent"] == 55
+
+        # Run real AegisAgent.execute_command for quick_scan, full_scan, persistence_sweep, collect_diagnostics
+        agent = AegisAgent(data_dir=tmp_path / "agent_data")
+        agent.cfg = {"server_url": "", "agent_id": "", "device_secret": ""}
+        agent._hash_sigs[sample_sha] = {
+            "sha256": sample_sha,
+            "severity": "high",
+            "category": "test_malware",
+            "title": "AegisUnitTest.Signature",
+        }
+        q_res = agent.execute_command({"id": cmd["id"], "action": "quick_scan", "params": {"path": str(scan_dir)}})
+        assert q_res["ok"] is True
+        assert q_res["files_scanned"] == 2
+        assert q_res["local_hits"] == 1
+        assert "Quick Scan: 2 files" in q_res["summary"]
+
+        f_res = agent.execute_command({"action": "full_scan", "params": {"path": str(scan_dir)}})
+        assert f_res["ok"] is True
+        assert f_res["files_scanned"] == 2
+        assert f_res["local_hits"] == 1
+        assert "Full Scan: 2 files" in f_res["summary"]
+
+        d_res = agent.execute_command({"action": "collect_diagnostics", "params": {}})
+        assert d_res["ok"] is True
+        assert "Diagnostics: Posture" in d_res["summary"]
+
+        p_res = agent.execute_command({"action": "persistence_sweep", "params": {}})
+        assert p_res["ok"] is True
+        assert "Persistence sweep:" in p_res["summary"]
+
+        # Submit result and verify summary reaches activity tracker
+        done = client.post(
+            f"/api/agent/commands/{cmd['id']}/result",
+            headers=hdrs,
+            json={"status": "completed", "result": q_res},
+        )
+        assert done.status_code == 200
+        acts2 = client.get("/api/activities").json()["activities"]
+        m2 = [a for a in acts2 if a["id"] == cmd["id"]]
+        assert m2 and m2[0]["status"] == "completed" and "Quick Scan: 2 files" in m2[0]["current_step"]

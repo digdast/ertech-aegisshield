@@ -65,6 +65,12 @@ class ThreatReport(BaseModel):
     details: dict[str, Any] = Field(default_factory=dict)
 
 
+class CommandProgressRequest(BaseModel):
+    percent: int = Field(ge=0, le=100)
+    step: str = Field(min_length=1, max_length=240)
+    log: str = Field(default="", max_length=400)
+
+
 class CommandResultRequest(BaseModel):
     status: str = Field(pattern="^(completed|failed)$")
     result: dict[str, Any] = Field(default_factory=dict)
@@ -351,9 +357,36 @@ async def poll_commands(agent: dict[str, Any] = Depends(get_current_agent)) -> d
             d = row_to_dict(r)
             if d:
                 conn.execute("UPDATE mdm_commands SET status = 'dispatched' WHERE id = ?", (d["id"],))
-                activity_tracker.update(d["id"], percent=60, step=f"Dispatched to {agent['hostname']} — executing...", log=f"Agent {agent['hostname']} picked up '{d['action']}'")
+                activity_tracker.update(
+                    d["id"],
+                    percent=15,
+                    step=f"Dispatched to {agent['hostname']} — starting '{d['action']}'...",
+                    log=f"Agent {agent['hostname']} picked up '{d['action']}'",
+                )
                 commands.append(d)
     return {"commands": commands}
+
+
+@router.post("/commands/{cmd_id}/progress")
+async def report_command_progress(
+    cmd_id: str,
+    body: CommandProgressRequest,
+    agent: dict[str, Any] = Depends(get_current_agent),
+) -> dict[str, Any]:
+    with db_conn() as conn:
+        cmd = conn.execute(
+            "SELECT id, action FROM mdm_commands WHERE id = ? AND endpoint_id = ?",
+            (cmd_id, agent["id"]),
+        ).fetchone()
+        if not cmd:
+            raise HTTPException(status_code=404, detail="Command not found")
+    activity_tracker.update(
+        cmd_id,
+        percent=body.percent,
+        step=body.step,
+        log=body.log or body.step,
+    )
+    return {"ok": True}
 
 
 @router.post("/commands/{cmd_id}/result")
@@ -419,14 +452,15 @@ async def submit_command_result(
             "endpoint_removed",
             {"id": agent["id"], "hostname": agent["hostname"], "reason": "self_uninstall"},
         )
+    summary = str((body.result or {}).get("summary") or "").strip()
     ws_manager.publish_sync(
         agent["org_id"],
         "command_result",
-        {"id": cmd_id, "endpoint_id": agent["id"], "action": cmd["action"], "status": body.status},
+        {"id": cmd_id, "endpoint_id": agent["id"], "action": cmd["action"], "status": body.status, "result": body.result},
     )
     activity_tracker.finish(
         cmd_id,
         status="completed" if body.status == "completed" else "failed",
-        step=f"{agent['hostname']} finished '{cmd['action']}' ({body.status})",
+        step=summary or f"{agent['hostname']} finished '{cmd['action']}' ({body.status})",
     )
     return {"ok": True, "endpoint_removed": removed_endpoint}

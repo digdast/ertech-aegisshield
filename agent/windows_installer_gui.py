@@ -157,18 +157,22 @@ def perform_install(server_url: str, token: str, log_cb=None) -> tuple[bool, str
             _log("Registering zero-popup autostart task...")
             run_arg = f'--run --data-dir "{target}"'
             ps_cmd = (
+                f"$u = \"$env:USERDOMAIN\\$env:USERNAME\"; "
                 f"$a = New-ScheduledTaskAction -Execute '{exe_cmd[0]}' -Argument '{run_arg}'; "
-                f"$t = New-ScheduledTaskTrigger -AtLogOn; "
-                f"$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable; "
-                f"Register-ScheduledTask -TaskName '{TASK_NAME}' -Action $a -Trigger $t -Settings $s -Force | Out-Null"
+                f"$t = New-ScheduledTaskTrigger -AtLogOn -User $u; "
+                f"$p = New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Limited; "
+                f"$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 0); "
+                f"Register-ScheduledTask -TaskName '{TASK_NAME}' -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null"
             )
+            task_registered = False
             try:
                 task_res = run_hidden(
                     [_powershell_exe(), "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps_cmd],
                     capture_output=True,
                     timeout=30,
                 )
-                if task_res.returncode != 0:
+                task_registered = task_res.returncode == 0
+                if not task_registered:
                     _register_run_key(exe_cmd[0], run_arg)
                     _log("Scheduled Task unavailable — registered HKCU Run autostart.")
             except Exception:
@@ -176,8 +180,30 @@ def perform_install(server_url: str, token: str, log_cb=None) -> tuple[bool, str
                 _log("Registered HKCU Run autostart fallback.")
             _register_uninstall_entry(target, dest_exe if dest_exe.exists() else Path(sys.executable))
             if token and dest_exe.exists():
-                popen_hidden([str(dest_exe), "--run", "--data-dir", str(target)])
-                _log("AegisShield agent running silently in background!")
+                started_via_task = False
+                if task_registered:
+                    try:
+                        st_res = run_hidden(
+                            [
+                                _powershell_exe(),
+                                "-NoProfile",
+                                "-NonInteractive",
+                                "-WindowStyle",
+                                "Hidden",
+                                "-Command",
+                                f"Start-ScheduledTask -TaskName '{TASK_NAME}' -ErrorAction Stop",
+                            ],
+                            capture_output=True,
+                            timeout=15,
+                        )
+                        started_via_task = st_res.returncode == 0
+                    except Exception:
+                        started_via_task = False
+                if started_via_task:
+                    _log("AegisShield agent started via Windows Scheduled Task (persistent).")
+                else:
+                    popen_hidden([str(dest_exe), "--run", "--data-dir", str(target)])
+                    _log("AegisShield agent running silently in background!")
 
         return True, f"ERTech AegisShield v{__version__} installed cleanly."
     except Exception as exc:

@@ -10,8 +10,14 @@ from urllib.parse import urlparse
 
 from agent.proc_utils import run_hidden
 
+def _powershell_exe() -> str:
+    sys_root = os.environ.get("SystemRoot", r"C:\Windows")
+    full = os.path.join(sys_root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    return full if os.path.exists(full) else "powershell.exe"
+
+
 PS_PREFIX = [
-    "powershell.exe",
+    _powershell_exe(),
     "-NoProfile",
     "-NonInteractive",
     "-WindowStyle",
@@ -20,6 +26,11 @@ PS_PREFIX = [
     "Bypass",
     "-Command",
 ]
+
+
+def _is_permission_limited(output: str) -> bool:
+    low = (output or "").lower()
+    return any(tok in low for tok in ("access is denied", "0x80070005", "permissiondenied", "requires elevation"))
 
 
 def _run_ps_json(script: str, timeout: int = 12) -> Any:
@@ -125,8 +136,14 @@ def trigger_defender_scan(full: bool = False) -> dict[str, Any]:
         text=True,
         timeout=15,
     )
+    out = (proc.stdout or proc.stderr).strip()[:300]
     ok = proc.returncode == 0
-    return {"ok": ok, "scan_type": scan_type, "output": (proc.stdout or proc.stderr).strip()[:300]}
+    perm_lim = (not ok) and _is_permission_limited(out)
+    res: dict[str, Any] = {"ok": ok, "scan_type": scan_type, "output": out}
+    if perm_lim:
+        res["permission_limited"] = True
+        res["note"] = "Run agent as Administrator for Windows Defender active scan elevation."
+    return res
 
 
 def update_defender_signatures() -> dict[str, Any]:
@@ -138,7 +155,13 @@ def update_defender_signatures() -> dict[str, Any]:
         text=True,
         timeout=45,
     )
-    return {"ok": proc.returncode == 0, "output": (proc.stdout or proc.stderr).strip()[:300]}
+    out = (proc.stdout or proc.stderr).strip()[:300]
+    ok = proc.returncode == 0
+    res: dict[str, Any] = {"ok": ok, "output": out}
+    if (not ok) and _is_permission_limited(out):
+        res["permission_limited"] = True
+        res["note"] = "Run agent as Administrator to update Microsoft Defender signatures."
+    return res
 
 
 def enforce_firewall() -> dict[str, Any]:
@@ -150,7 +173,13 @@ def enforce_firewall() -> dict[str, Any]:
         text=True,
         timeout=15,
     )
-    return {"ok": proc.returncode == 0, "output": (proc.stdout or proc.stderr).strip()[:300]}
+    out = (proc.stdout or proc.stderr).strip()[:300]
+    ok = proc.returncode == 0
+    res: dict[str, Any] = {"ok": ok, "output": out}
+    if (not ok) and _is_permission_limited(out):
+        res["permission_limited"] = True
+        res["note"] = "Run agent as Administrator to enforce Windows Firewall profiles."
+    return res
 
 
 def isolate_host(server_url: str) -> dict[str, Any]:

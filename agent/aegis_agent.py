@@ -167,26 +167,67 @@ class AegisAgent:
             "arp_entries": read_arp_entries()[:60],
         }
 
-    def scan_path_local(self, target: str | Path, max_files: int = 150) -> list[dict[str, Any]]:
-        root = Path(target)
+    def scan_paths_detailed(
+        self,
+        targets: list[str | Path],
+        max_files: int = 250,
+        progress_cb: Any = None,
+    ) -> dict[str, Any]:
+        t0 = time.monotonic()
         findings: list[dict[str, Any]] = []
-        if not root.exists():
-            return findings
-        files = [root] if root.is_file() else []
-        if root.is_dir():
-            for dp, dn, fns in os.walk(root):
-                dn[:] = [d for d in dn if d not in (".git", "node_modules", "__pycache__")]
-                for fn in fns:
-                    files.append(Path(dp) / fn)
+        files: list[Path] = []
+        scanned_paths: list[str] = []
+        seen: set[str] = set()
+        for target in targets:
+            root = Path(target)
+            if not root.exists():
+                continue
+            r_str = str(root)
+            if r_str in seen:
+                continue
+            seen.add(r_str)
+            scanned_paths.append(r_str)
+            if root.is_file():
+                files.append(root)
+            elif root.is_dir():
+                for dp, dn, fns in os.walk(root):
+                    dn[:] = [d for d in dn if d not in (".git", "node_modules", "__pycache__", ".venv", "venv")]
+                    for fn in fns:
+                        files.append(Path(dp) / fn)
+                        if len(files) >= max_files:
+                            break
                     if len(files) >= max_files:
                         break
-                if len(files) >= max_files:
-                    break
-        for fp in files:
+            if len(files) >= max_files:
+                break
+
+        TEXT_SCAN_EXTS = {
+            ".txt", ".md", ".log", ".ps1", ".psm1", ".psd1", ".bat", ".cmd", ".vbs", ".vbe",
+            ".js", ".mjs", ".cjs", ".ts", ".py", ".sh", ".bash", ".zsh", ".php", ".phtml",
+            ".php5", ".inc", ".aspx", ".ashx", ".asmx", ".cs", ".jsp", ".jspx", ".html",
+            ".htm", ".hta", ".xml", ".json", ".yaml", ".yml", ".ini", ".cfg", ".conf",
+            ".reg", ".wsf", ".sql", ".rb", ".pl", ".com", ".csv", ".env",
+        }
+        BINARY_SKIP_REGEX_EXTS = {
+            ".zip", ".7z", ".rar", ".gz", ".tar", ".xz", ".bz2", ".3mf", ".stl", ".obj",
+            ".step", ".stp", ".glb", ".gltf", ".png", ".jpg", ".jpeg", ".gif", ".webp",
+            ".bmp", ".ico", ".mp4", ".mkv", ".avi", ".mov", ".mp3", ".wav", ".flac",
+            ".pdf", ".rom", ".iso", ".img", ".msi", ".cab", ".whl", ".ttf", ".otf",
+            ".woff", ".woff2",
+        }
+
+        files_scanned = 0
+        bytes_scanned = 0
+        total = max(1, len(files))
+        marks = {max(1, total // 3), max(1, (2 * total) // 3)}
+        for idx, fp in enumerate(files, start=1):
             try:
-                if fp.stat().st_size > 10 * 1024 * 1024:
+                st = fp.stat()
+                if st.st_size > 10 * 1024 * 1024:
                     continue
                 data = fp.read_bytes()
+                files_scanned += 1
+                bytes_scanned += len(data)
                 digest = hashlib.sha256(data).hexdigest()
                 if digest in self._hash_sigs:
                     h = self._hash_sigs[digest]
@@ -200,24 +241,49 @@ class AegisAgent:
                             "file_hash": digest,
                         }
                     )
-                    continue
-                text = data[: 1024 * 1024].decode("latin-1", errors="ignore")
-                for meta, regex in self._compiled_sigs:
-                    if regex.search(text):
-                        findings.append(
-                            {
-                                "engine": "yara",
-                                "severity": meta["severity"],
-                                "category": meta["category"],
-                                "title": meta["title"],
-                                "file_path": str(fp),
-                                "file_hash": digest,
-                            }
-                        )
-                        break
+                else:
+                    ext = fp.suffix.lower()
+                    should_regex = ext in TEXT_SCAN_EXTS or (
+                        ext not in BINARY_SKIP_REGEX_EXTS
+                        and len(data) <= 262_144
+                        and b"\x00" not in data[:4096]
+                    )
+                    if should_regex:
+                        text = data[:262_144].decode("latin-1", errors="ignore")
+                        for meta, regex in self._compiled_sigs:
+                            ftypes = meta.get("file_types") or []
+                            if ftypes and "*" not in ftypes and ext not in [ft.lower() for ft in ftypes]:
+                                continue
+                            if regex.search(text):
+                                findings.append(
+                                    {
+                                        "engine": "yara",
+                                        "severity": meta["severity"],
+                                        "category": meta["category"],
+                                        "title": meta["title"],
+                                        "file_path": str(fp),
+                                        "file_hash": digest,
+                                    }
+                                )
+                                break
             except OSError:
                 continue
-        return findings
+            if progress_cb and idx in marks:
+                try:
+                    progress_cb(idx, total)
+                except Exception:
+                    pass
+
+        return {
+            "files_scanned": files_scanned,
+            "bytes_scanned": bytes_scanned,
+            "scanned_paths": scanned_paths,
+            "duration_sec": round(max(0.01, time.monotonic() - t0), 2),
+            "findings": findings,
+        }
+
+    def scan_path_local(self, target: str | Path, max_files: int = 150) -> list[dict[str, Any]]:
+        return self.scan_paths_detailed([target], max_files=max_files)["findings"]
 
     def enroll(self, server_url: str, enrollment_token: str) -> dict[str, Any]:
         server_url = server_url.rstrip("/")
@@ -273,56 +339,154 @@ class AegisAgent:
         with httpx.Client(timeout=15.0) as client:
             client.post(f"{server_url}/api/agent/threat", json=threat, headers=self._headers())
 
+    def report_command_progress(self, cmd_id: str, percent: int, step: str, log: str = "") -> None:
+        server_url = self.cfg.get("server_url", "").rstrip("/")
+        if not cmd_id or not server_url or not self.cfg.get("agent_id"):
+            return
+        try:
+            with httpx.Client(timeout=8.0) as client:
+                client.post(
+                    f"{server_url}/api/agent/commands/{cmd_id}/progress",
+                    json={"percent": max(0, min(100, int(percent))), "step": step[:240], "log": (log or step)[:400]},
+                    headers=self._headers(),
+                )
+        except Exception:
+            pass
+
+    def _default_scan_targets(self, full: bool = False) -> list[str]:
+        home = Path.home()
+        if full:
+            cands = [home / "Downloads", home / "Desktop", home / "Documents"]
+            tmp_env = os.environ.get("TEMP") or os.environ.get("TMP")
+            if tmp_env:
+                cands.append(Path(tmp_env))
+            return [str(p) for p in cands if p.exists()] or [str(home)]
+        cands = [home / "Downloads", home / "Desktop"]
+        tmp_env = os.environ.get("TEMP") or os.environ.get("TMP")
+        if tmp_env:
+            cands.append(Path(tmp_env))
+        return [str(p) for p in cands if p.exists()] or [str(home)]
+
     def execute_command(self, cmd: dict[str, Any]) -> dict[str, Any]:
         action = cmd.get("action", "")
         params = cmd.get("params") or {}
+        cmd_id = str(cmd.get("id") or "")
         server_url = self.cfg.get("server_url", "")
+
+        def _prog(pct: int, step: str, log: str = "") -> None:
+            if cmd_id:
+                self.report_command_progress(cmd_id, pct, step, log)
+
         try:
-            if action == "quick_scan":
-                target = params.get("path") or str(Path.home() / "Downloads")
-                hits = self.scan_path_local(target, max_files=120)
-                if os.name == "nt":
-                    win_res = windows_security.trigger_defender_scan(full=False)
-                else:
-                    win_res = None
+            if action in ("quick_scan", "full_scan"):
+                is_full = action == "full_scan"
+                max_files = 900 if is_full else 250
+                targets = [params["path"]] if params.get("path") else self._default_scan_targets(full=is_full)
+                scan_label = "Full" if is_full else "Quick"
+                _prog(20, f"Starting {scan_label} Scan across {len(targets)} location(s)...", f"Targets: {', '.join(targets)}")
+
+                def _cb(idx: int, total: int) -> None:
+                    pct = 25 + int((idx / max(1, total)) * 45)
+                    _prog(pct, f"Scanning files ({idx}/{total}) with SHA-256 + YARA rules...")
+
+                scan_res = self.scan_paths_detailed(targets, max_files=max_files, progress_cb=_cb)
+                hits = scan_res["findings"]
                 for h in hits:
-                    self.report_threat(h)
-                return {"ok": True, "local_hits": len(hits), "defender": win_res}
-            if action == "full_scan":
+                    try:
+                        self.report_threat(h)
+                    except Exception:
+                        pass
+                win_res = None
                 if os.name == "nt":
-                    return windows_security.trigger_defender_scan(full=True)
-                hits = self.scan_path_local(params.get("path") or str(Path.home()), max_files=500)
-                return {"ok": True, "local_hits": len(hits)}
+                    _prog(80, f"Scanned {scan_res['files_scanned']} files — checking Windows Defender {scan_label}Scan...")
+                    win_res = windows_security.trigger_defender_scan(full=is_full)
+                mb = scan_res["bytes_scanned"] / (1024 * 1024)
+                def_note = ""
+                if isinstance(win_res, dict):
+                    if win_res.get("ok"):
+                        def_note = f" · Defender {win_res.get('scan_type')} started"
+                    elif win_res.get("permission_limited"):
+                        def_note = " · Defender needs Admin elevation"
+                summary = (
+                    f"{scan_label} Scan: {scan_res['files_scanned']} files ({mb:.1f} MB) in "
+                    f"{scan_res['duration_sec']}s · {len(hits)} threat(s){def_note}"
+                )
+                return {
+                    "ok": True,
+                    "scan_type": "full" if is_full else "quick",
+                    "files_scanned": scan_res["files_scanned"],
+                    "bytes_scanned": scan_res["bytes_scanned"],
+                    "duration_sec": scan_res["duration_sec"],
+                    "scanned_paths": scan_res["scanned_paths"],
+                    "local_hits": len(hits),
+                    "findings": hits[:25],
+                    "defender": win_res,
+                    "summary": summary,
+                }
             if action == "persistence_sweep":
+                _prog(30, "Auditing startup Run keys, scheduled tasks, and running processes...")
                 items = windows_security.collect_persistence_items() if os.name == "nt" else []
                 procs = scan_running_processes()
                 for p in procs:
-                    self.report_threat(p)
-                return {"ok": True, "persistence_count": len(items), "suspicious_procs": len(procs), "items": items[:25]}
+                    try:
+                        self.report_threat(p)
+                    except Exception:
+                        pass
+                summary = f"Persistence sweep: {len(items)} startup/task entries · {len(procs)} suspicious process(es)"
+                return {
+                    "ok": True,
+                    "persistence_count": len(items),
+                    "suspicious_procs": len(procs),
+                    "items": items[:25],
+                    "summary": summary,
+                }
             if action == "update_signatures":
-                return self.sync_signatures()
+                _prog(35, "Downloading latest threat signature bundle...")
+                res = self.sync_signatures()
+                if res.get("ok"):
+                    res["summary"] = f"Signatures synced: v{res.get('version')} ({res.get('rule_count')} rules)"
+                return res
             if action == "defender_update":
-                return windows_security.update_defender_signatures() if os.name == "nt" else self.sync_signatures()
+                _prog(35, "Updating Microsoft Defender signatures...")
+                res = windows_security.update_defender_signatures() if os.name == "nt" else self.sync_signatures()
+                if res.get("ok"):
+                    res["summary"] = "Microsoft Defender signatures updated"
+                elif res.get("permission_limited"):
+                    res["summary"] = "Defender update needs Admin elevation"
+                return res
             if action == "enforce_firewall":
-                return windows_security.enforce_firewall() if os.name == "nt" else linux_security.collect_firewall_status()
+                _prog(35, "Enforcing host firewall profiles...")
+                res = windows_security.enforce_firewall() if os.name == "nt" else linux_security.collect_firewall_status()
+                if res.get("ok"):
+                    res["summary"] = "Firewall profiles enforced (Domain/Private/Public ON)"
+                elif res.get("permission_limited"):
+                    res["summary"] = "Firewall enforcement needs Admin elevation"
+                return res
             if action == "isolate_host":
                 return windows_security.isolate_host(server_url) if os.name == "nt" else linux_security.isolate_host(server_url)
             if action == "unisolate_host":
                 return windows_security.unisolate_host() if os.name == "nt" else linux_security.unisolate_host()
             if action == "quarantine_file":
                 meta = self.vault.quarantine_file(params["path"], params.get("reason", "MDM quarantine"))
-                return {"ok": True, "vault": meta}
+                return {"ok": True, "vault": meta, "summary": f"Quarantined {params['path']}"}
             if action == "restore_file":
                 meta = self.vault.restore_file(params["vault_id"])
-                return {"ok": True, "vault": meta}
+                return {"ok": True, "vault": meta, "summary": f"Restored vault item {params['vault_id']}"}
             if action == "kill_process":
                 pid = int(params["pid"])
                 p = psutil.Process(pid)
                 name = p.name()
                 p.terminate()
-                return {"ok": True, "terminated": name, "pid": pid}
+                return {"ok": True, "terminated": name, "pid": pid, "summary": f"Terminated {name} (PID {pid})"}
             if action == "collect_diagnostics":
-                return {"ok": True, "telemetry": self.collect_telemetry()}
+                _prog(40, "Collecting live CPU, memory, disk, Defender, firewall, and ARP telemetry...")
+                tel = self.collect_telemetry()
+                t = tel.get("telemetry") or {}
+                summary = (
+                    f"Diagnostics: Posture {tel.get('posture_score')}/100 · CPU {t.get('cpu_percent')}% · "
+                    f"RAM {t.get('memory_percent')}% · {t.get('process_count')} procs"
+                )
+                return {"ok": True, "telemetry": tel, "summary": summary}
             if action == "apply_policy":
                 return {"ok": True, "policy_applied": True}
             if action == "self_update":
@@ -392,7 +556,7 @@ class AegisAgent:
                 if os.name == "nt":
                     run_hidden(
                         [
-                            "powershell.exe",
+                            windows_security._powershell_exe(),
                             "-NoProfile",
                             "-NonInteractive",
                             "-WindowStyle",
@@ -467,21 +631,29 @@ class AegisAgent:
             "commands_executed": cmds,
         }
 
-    def run_daemon(self, interval_sec: int = 30) -> None:
+    def run_daemon(self, interval_sec: int = 30, poll_sec: int = 4) -> None:
         if not self.cfg.get("agent_id"):
             raise RuntimeError("Agent is not enrolled. Run with --enroll <token> --server <url> first.")
         try:
             self.sync_signatures()
         except Exception:
             pass
+        hb_interval = max(10, interval_sec)
+        cmd_interval = max(2, min(poll_sec, hb_interval))
+        last_hb = 0.0
         while not self._should_exit:
+            now = time.monotonic()
             try:
-                self.run_once()
+                if now - last_hb >= hb_interval:
+                    self.run_once()
+                    last_hb = time.monotonic()
+                else:
+                    self.poll_and_execute_commands()
             except Exception:
                 pass
             if self._should_exit:
                 break
-            time.sleep(max(10, interval_sec))
+            time.sleep(cmd_interval)
 
 
 def main() -> int:

@@ -2,6 +2,14 @@
 
 All notable changes to **ERTech AegisShield** follow Semantic Versioning.
 
+## [3.5.2] - 2026-12-31
+### Fixed & Improved
+- **Real-Time Endpoint Online/Offline Detection:** Added `ENDPOINT_OFFLINE_SEC` (90s) heartbeat staleness checks (`_enrich_endpoint_liveness`) across `/api/endpoints`, `/api/endpoints/{id}`, and `/api/overview` so disconnected endpoints accurately display `offline` instead of stale `online`/`at_risk`.
+- **Fast 4-Second MDM Polling & Live Progress Streaming:** Upgraded `AegisAgent.run_daemon()` to poll MDM commands every **4 seconds** (heartbeats every 30s) and added `POST /api/agent/commands/{cmd_id}/progress` so the **Live Activity & Work Console** streams real scan percentages step-by-step.
+- **High-Speed Real File Scanning (140s → <2s):** Upgraded `scan_paths_detailed()` to compute SHA-256 hashes on all files up to 10 MB while skipping slow regex backtracking across large binary archives/images/PDFs and honoring rule `file_types`.
+- **Rich MDM Drawer & Queue Controls:** Auto-opens Live Activity Console on command dispatch, auto-refreshes via WebSocket `command_result`/`mdm_command`/`endpoint_heartbeat`, shows offline warning banners with 1-click Re-Enroll & Clear Pending (`DELETE /api/endpoints/{id}/commands/pending`), and displays human-readable result summaries + collapsible raw JSON.
+- **Persistent Windows Scheduled Task Startup:** `windows_installer_gui.py` now starts installed agents via `Start-ScheduledTask` (surviving installer/console teardown), and `windows_security.py` resolves full `powershell.exe` path with clear `permission_limited` elevation hints.
+
 ## [3.5.1] - 2026-12-30
 ### Fixed
 - **Permanent `_rust` DLL Crash Guard (`agent/crypto_compat.py`):** Added `AegisAEAD` wrapper using hardware-accelerated `AESGCM` when available with a transparent stdlib Encrypt-then-MAC (`SHA-256-CTR` + `HMAC-SHA256`) fallback so Windows `.exe` agents can never crash with `ImportError: DLL load failed while importing _rust`.

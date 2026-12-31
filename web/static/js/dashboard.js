@@ -43,6 +43,24 @@ function fmtDate(iso) {
   return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString();
 }
 
+function fmtAgo(sec) {
+  if (sec === null || sec === undefined || Number.isNaN(Number(sec))) return 'unknown';
+  const s = Math.max(0, Math.round(Number(sec)));
+  if (s < 60) return `${s}s ago`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${s % 60}s ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${m % 60}m ago`;
+  const d = Math.floor(h / 24);
+  return `${d}d ${h % 24}h ago`;
+}
+
+function invalidatePrefix(...prefixes) {
+  for (const k of Array.from(apiCache.keys())) {
+    if (prefixes.some(p => k.startsWith(p))) apiCache.delete(k);
+  }
+}
+
 function showToast(msg, isError = false) {
   const el = document.getElementById('toast');
   el.textContent = msg;
@@ -294,6 +312,21 @@ function connectWS() {
         document.getElementById('vlan-scan-pct').textContent = '100%';
         document.getElementById('vlan-scan-fill').style.width = '100%';
         if (currentView === 'vlans') loadVlansAndHosts();
+      } else if (msg.type === 'command_result' || msg.type === 'mdm_command' || msg.type === 'endpoint_heartbeat') {
+        invalidatePrefix('/api/endpoints', '/api/overview');
+        const evEpId = msg.data && (msg.data.endpoint_id || msg.data.id);
+        if (activeDrawerEpId && evEpId === activeDrawerEpId) {
+          openEndpointDrawer(activeDrawerEpId, true);
+        }
+        if (currentView === 'endpoints') loadEndpoints();
+        if (currentView === 'overview') loadOverview();
+        if (msg.type === 'command_result') {
+          fetchActivities();
+          if (msg.data && msg.data.action && msg.data.action !== 'clear_pending') {
+            const sum = (msg.data.result && msg.data.result.summary) || `${msg.data.action} ${msg.data.status}`;
+            showToast(sum, msg.data.status === 'failed');
+          }
+        }
       } else if (msg.type === 'endpoint_removed') {
         apiCache.clear();
         if (activeDrawerEpId && msg.data && msg.data.id === activeDrawerEpId) {
@@ -586,13 +619,13 @@ async function loadEndpoints() {
     const defBadge = def.realtime ? '<span class="badge badge-ok">AV ON</span>' : (def.supported ? '<span class="badge badge-warn">Check</span>' : '<span class="badge badge-muted">N/A</span>');
     const fwBadge = fw.isolated ? '<span class="badge badge-critical">ISOLATED</span>' : (fw.active || (fw.profiles || []).some(p => p.Enabled) ? '<span class="badge badge-ok">FW ON</span>' : '<span class="badge badge-muted">FW</span>');
     return `<tr>
-      <td><strong>${esc(ep.hostname)}</strong><div class="mono" style="font-size:0.7rem;color:var(--dim);">${esc(ep.id)}</div></td>
+      <td><strong>${esc(ep.hostname)}</strong><div class="mono" style="font-size:0.7rem;color:var(--dim);">${esc(ep.id)} · v${esc(ep.agent_version || '—')}</div></td>
       <td>${esc(ep.os_version || ep.os_type)}</td>
       <td class="mono">${esc(ep.ip_address)}${ep.vlan_id ? ` <span class="badge badge-info">V${esc(ep.vlan_id)}</span>` : ''}</td>
       <td><strong>${esc(ep.posture_score)}</strong>/100</td>
       <td>${defBadge} ${fwBadge}</td>
       <td><span class="badge badge-${esc(ep.status)}">${esc(ep.status)}</span></td>
-      <td style="font-size:0.78rem;color:var(--muted);">${esc(fmtDate(ep.last_seen))}</td>
+      <td style="font-size:0.78rem;color:var(--muted);">${esc(fmtDate(ep.last_seen))}<div class="mono" style="font-size:0.68rem;color:${ep.is_online ? '#86efac' : '#fcd34d'};">${esc(fmtAgo(ep.last_seen_ago_sec))}</div></td>
       <td style="display:flex; gap:6px; flex-wrap:wrap;">
         <button class="btn btn-sm btn-primary" onclick="openEndpointDrawer('${esc(ep.id)}')">Manage</button>
         <button class="btn btn-sm btn-danger" onclick="removeEndpoint('${esc(ep.id)}','${esc(ep.hostname)}','remove')" data-tip="Remove this host from your MDM fleet immediately while keeping historical threat records.">Remove</button>
@@ -601,10 +634,40 @@ async function loadEndpoints() {
   }).join('');
 }
 
-window.openEndpointDrawer = async function (epId) {
+function summarizeCmdResult(c) {
+  const r = c && c.result;
+  if (!r || typeof r !== 'object') return '';
+  if (r.summary) return String(r.summary);
+  if (r.error) return `Error: ${r.error}`;
+  const parts = [];
+  if (r.files_scanned !== undefined) parts.push(`${r.files_scanned} files scanned`);
+  if (r.local_hits !== undefined) parts.push(`${r.local_hits} threat(s)`);
+  if (r.persistence_count !== undefined) parts.push(`${r.persistence_count} persistence items`);
+  if (r.rule_count !== undefined) parts.push(`${r.rule_count} rules synced`);
+  if (r.defender && r.defender.permission_limited) parts.push('Defender needs Admin elevation');
+  else if (r.defender && r.defender.ok) parts.push(`Defender ${r.defender.scan_type || 'OK'}`);
+  if (r.output) parts.push(String(r.output).slice(0, 120));
+  return parts.join(' · ');
+}
+
+window.clearPendingCommands = async function (epId) {
+  try {
+    const res = await api(`/api/endpoints/${encodeURIComponent(epId)}/commands/pending`, { method: 'DELETE' });
+    showToast(`Cleared ${res.cleared || 0} pending command(s)`);
+    await openEndpointDrawer(epId, true);
+    fetchActivities();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+window.openEndpointDrawer = async function (epId, silent = false) {
   activeDrawerEpId = epId;
+  if (silent) invalidatePrefix(`/api/endpoints/${encodeURIComponent(epId)}`);
   const data = await api(`/api/endpoints/${encodeURIComponent(epId)}`);
   const ep = data.endpoint;
+  const cmds = data.commands || [];
+  const pendingCount = cmds.filter(c => c.status === 'pending' || c.status === 'dispatched').length;
   document.getElementById('drawer-title').textContent = `${ep.hostname} (${ep.status})`;
   const actions = [
     ['quick_scan', 'Quick Scan', 'btn-primary'],
@@ -616,7 +679,36 @@ window.openEndpointDrawer = async function (epId) {
     ['collect_diagnostics', 'Diagnostics', ''],
     [ep.status === 'isolated' ? 'unisolate_host' : 'isolate_host', ep.status === 'isolated' ? 'Unisolate Host' : 'Isolate Host', ep.status === 'isolated' ? 'btn-primary' : 'btn-danger'],
   ];
+
+  const livenessBanner = ep.is_online
+    ? `<div style="padding:10px 12px; border:1px solid rgba(34,197,94,0.38); border-radius:10px; background:rgba(34,197,94,0.09); margin-bottom:14px; font-size:0.8rem; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <span><strong style="color:#86efac;">● Agent Online</strong> · v${esc(ep.agent_version || '—')} · last heartbeat <strong>${esc(fmtAgo(ep.last_seen_ago_sec))}</strong> · ~4s MDM polling</span>
+        ${pendingCount ? `<span class="badge badge-pending">${pendingCount} running</span>` : '<span class="badge badge-ok">Ready</span>'}
+      </div>`
+    : `<div style="padding:12px; border:1px solid rgba(245,158,11,0.45); border-radius:10px; background:rgba(245,158,11,0.1); margin-bottom:14px; font-size:0.8rem;">
+        <div style="font-weight:700; color:#fcd34d; margin-bottom:5px;">⚠ Agent Offline — Last seen ${esc(fmtAgo(ep.last_seen_ago_sec))} (${esc(fmtDate(ep.last_seen))})</div>
+        <div style="color:var(--muted); margin-bottom:9px;">Queued MDM scans and commands will stay <strong>pending</strong> until the AegisShield agent daemon starts or reconnects on this host.</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-sm btn-primary" onclick="openAddHostModal()">Re-Enroll / Install Agent</button>
+          ${pendingCount ? `<button class="btn btn-sm" onclick="clearPendingCommands('${esc(ep.id)}')">Clear ${pendingCount} Pending</button>` : ''}
+        </div>
+      </div>`;
+
+  const historyHtml = cmds.length ? cmds.map(c => {
+    const sum = summarizeCmdResult(c);
+    const hasResult = c.result && typeof c.result === 'object' && Object.keys(c.result).length > 0;
+    return `<div class="feed-item" style="flex-direction:column; align-items:stretch; gap:6px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <span><strong class="mono">${esc(c.action)}</strong> <span style="font-size:0.74rem; color:var(--dim);">by ${esc(c.issued_by)} · ${esc(fmtDate(c.completed_at || c.created_at))}</span></span>
+        <span class="badge badge-${esc(c.status)}">${esc(c.status)}</span>
+      </div>
+      ${sum ? `<div style="font-size:0.78rem; color:var(--text);">${esc(sum)}</div>` : (c.status === 'pending' ? `<div style="font-size:0.74rem; color:var(--muted);">${ep.is_online ? 'Waiting for next ~4s agent poll...' : 'Waiting — endpoint agent is offline.'}</div>` : '')}
+      ${hasResult ? `<details><summary style="cursor:pointer; font-size:0.72rem; color:var(--dim);">View raw JSON result</summary><pre class="code-block" style="margin-top:6px; max-height:180px; font-size:0.72rem;">${esc(JSON.stringify(c.result, null, 2))}</pre></details>` : ''}
+    </div>`;
+  }).join('') : '<div class="feed-item" style="color:var(--muted);">No commands issued yet.</div>';
+
   document.getElementById('drawer-body').innerHTML = `
+    ${livenessBanner}
     <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px;">
       ${actions.map(([act, label, cls]) => `<button class="btn btn-sm ${cls}" onclick="sendMDM('${esc(ep.id)}','${esc(act)}')">${esc(label)}</button>`).join('')}
     </div>
@@ -628,20 +720,27 @@ window.openEndpointDrawer = async function (epId) {
       </div>
     </div>
     <h4 style="margin-bottom:8px;">Telemetry Snapshot</h4>
-    <div class="code-block" style="margin-bottom:16px;">${esc(JSON.stringify({ os: ep.os_version, ip: ep.ip_address, posture: ep.posture_score, telemetry: ep.telemetry, defender: ep.defender_status, firewall: ep.firewall_status }, null, 2))}</div>
-    <h4 style="margin-bottom:8px;">MDM Command History</h4>
-    <div class="feed-list">
-      ${(data.commands || []).map(c => `<div class="feed-item"><span><strong class="mono">${esc(c.action)}</strong> by ${esc(c.issued_by)}</span><span class="badge badge-${esc(c.status)}">${esc(c.status)}</span></div>`).join('') || '<div class="feed-item" style="color:var(--muted);">No commands issued yet.</div>'}
+    <div class="code-block" style="margin-bottom:16px;">${esc(JSON.stringify({ os: ep.os_version, ip: ep.ip_address, agent_version: ep.agent_version, is_online: ep.is_online, posture: ep.posture_score, telemetry: ep.telemetry, defender: ep.defender_status, firewall: ep.firewall_status }, null, 2))}</div>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <h4 style="margin:0;">MDM Command History</h4>
+      ${pendingCount ? `<button class="btn btn-sm" onclick="clearPendingCommands('${esc(ep.id)}')">Clear Pending (${pendingCount})</button>` : ''}
     </div>
+    <div class="feed-list">${historyHtml}</div>
   `;
   document.getElementById('ep-drawer-backdrop').classList.add('open');
 };
 
 window.sendMDM = async function (epId, action) {
   try {
-    await api(`/api/endpoints/${encodeURIComponent(epId)}/command`, { method: 'POST', body: JSON.stringify({ action, params: {} }) });
-    showToast(`Queued MDM command: ${action}`);
-    await openEndpointDrawer(epId);
+    const res = await api(`/api/endpoints/${encodeURIComponent(epId)}/command`, { method: 'POST', body: JSON.stringify({ action, params: {} }) });
+    setWorkDockOpen(true);
+    fetchActivities();
+    if (res.endpoint_online === false) {
+      showToast(`Queued ${action} — host is OFFLINE and will run once the agent reconnects.`, true);
+    } else {
+      showToast(`Dispatched ${action} — live progress open below.`);
+    }
+    await openEndpointDrawer(epId, true);
   } catch (e) { showToast(e.message, true); }
 };
 
