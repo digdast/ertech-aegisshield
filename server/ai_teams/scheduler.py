@@ -8,6 +8,7 @@ from typing import Any
 
 from server import config
 from server.ai_teams.hardening_qa_team import run_security_audit
+from server.ai_teams.remediation_agent import run_remediation_agent
 from server.ai_teams.threat_intel_team import run_threat_intel_scrape
 from server.database import db_conn, utcnow
 
@@ -15,8 +16,10 @@ _state: dict[str, Any] = {
     "running": False,
     "last_audit_at": None,
     "last_intel_at": None,
+    "last_remediation_at": None,
     "last_audit_mono": 0.0,
     "last_intel_mono": 0.0,
+    "last_remediation_mono": 0.0,
 }
 
 
@@ -27,10 +30,13 @@ def scheduler_status() -> dict[str, Any]:
         "running": _state["running"],
         "qa_interval_sec": config.AI_QA_INTERVAL_SEC,
         "intel_interval_sec": config.AI_INTEL_INTERVAL_SEC,
+        "remediation_interval_sec": config.AI_REMEDIATION_INTERVAL_SEC,
         "last_audit_at": _state["last_audit_at"],
         "last_intel_at": _state["last_intel_at"],
+        "last_remediation_at": _state["last_remediation_at"],
         "next_audit_in_sec": max(0, int(config.AI_QA_INTERVAL_SEC - (now_m - _state["last_audit_mono"]))) if _state["last_audit_mono"] else config.AI_QA_INTERVAL_SEC,
         "next_intel_in_sec": max(0, int(config.AI_INTEL_INTERVAL_SEC - (now_m - _state["last_intel_mono"]))) if _state["last_intel_mono"] else config.AI_INTEL_INTERVAL_SEC,
+        "next_remediation_in_sec": max(0, int(config.AI_REMEDIATION_INTERVAL_SEC - (now_m - _state["last_remediation_mono"]))) if _state["last_remediation_mono"] else config.AI_REMEDIATION_INTERVAL_SEC,
     }
 
 
@@ -66,6 +72,14 @@ async def ai_scheduler_loop() -> None:
                     except Exception:
                         pass
                     _state["last_intel_mono"] = time.monotonic()
+
+                if _state["last_remediation_mono"] == 0.0 or (now_m - _state["last_remediation_mono"]) >= config.AI_REMEDIATION_INTERVAL_SEC:
+                    try:
+                        await asyncio.to_thread(run_remediation_agent, org_id, False, False)
+                        _state["last_remediation_at"] = utcnow()
+                    except Exception:
+                        pass
+                    _state["last_remediation_mono"] = time.monotonic()
 
             await asyncio.sleep(30.0)
     finally:

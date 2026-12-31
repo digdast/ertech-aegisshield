@@ -18,7 +18,7 @@ from server.auth import (
     get_current_agent,
     hash_token,
 )
-from server.database import db_conn, new_id, row_to_dict, utcnow, write_audit
+from server.database import db_conn, new_id, row_to_dict, utcnow, write_audit, write_system_log
 from server.scanners.ids_engine import ids_engine
 from server.scanners.signature_engine import signature_engine
 from server.activity import activity_tracker
@@ -205,6 +205,21 @@ async def agent_heartbeat(
     risk_score = max(0, 100 - body.posture_score)
 
     with db_conn() as conn:
+        # Preserve persisted Intune inventory / compliance / OS update snapshots across heartbeats
+        prev_row = conn.execute("SELECT telemetry_json FROM endpoints WHERE id = ?", (ep_id,)).fetchone()
+        merged_tel = dict(body.telemetry or {})
+        if prev_row and prev_row["telemetry_json"]:
+            try:
+                prev_tel = json.loads(prev_row["telemetry_json"])
+                for keep_key in (
+                    "installed_apps", "installed_apps_at",
+                    "intune_compliance", "intune_compliance_at",
+                    "os_updates", "os_updates_at",
+                ):
+                    if keep_key in prev_tel and keep_key not in merged_tel:
+                        merged_tel[keep_key] = prev_tel[keep_key]
+            except Exception:
+                pass
         conn.execute(
             """
             UPDATE endpoints
@@ -233,7 +248,7 @@ async def agent_heartbeat(
                 body.posture_score,
                 json.dumps(body.defender_status),
                 json.dumps(body.firewall_status),
-                json.dumps(body.telemetry),
+                json.dumps(merged_tel),
                 now,
                 ep_id,
             ),
@@ -397,6 +412,9 @@ async def submit_command_result(
 ) -> dict[str, Any]:
     now = utcnow()
     removed_endpoint = False
+    summary = str((body.result or {}).get("summary") or "").strip()
+    remediation_changed = False
+    software_changed = False
     with db_conn() as conn:
         cmd = conn.execute(
             "SELECT * FROM mdm_commands WHERE id = ? AND endpoint_id = ?",
@@ -407,6 +425,87 @@ async def submit_command_result(
         conn.execute(
             "UPDATE mdm_commands SET status = ?, result_json = ?, completed_at = ? WHERE id = ?",
             (body.status, json.dumps(body.result), now, cmd_id),
+        )
+        cmd_params = {}
+        try:
+            cmd_params = json.loads(cmd["params_json"] or "{}")
+        except Exception:
+            cmd_params = {}
+
+        # Update linked recommendation status (auto-close on verified command completion)
+        rec_rows = conn.execute(
+            "SELECT id, script_id FROM recommendations WHERE last_command_id = ? AND org_id = ?",
+            (cmd_id, agent["org_id"]),
+        ).fetchall()
+        for rr in rec_rows:
+            if body.status == "completed":
+                conn.execute(
+                    "UPDATE recommendations SET status = 'fixed', last_result_json = ?, verified_at = ?, updated_at = ? WHERE id = ?",
+                    (json.dumps(body.result), now, now, rr["id"]),
+                )
+            else:
+                conn.execute(
+                    "UPDATE recommendations SET status = 'failed', last_result_json = ?, updated_at = ? WHERE id = ?",
+                    (json.dumps(body.result), now, rr["id"]),
+                )
+            remediation_changed = True
+
+        # Increment remediation script success counter
+        if cmd["action"] == "run_remediation_script" and body.status == "completed" and cmd_params.get("script_id"):
+            conn.execute(
+                "UPDATE remediation_scripts SET success_count = success_count + 1, updated_at = ? WHERE id = ? AND org_id = ?",
+                (now, cmd_params["script_id"], agent["org_id"]),
+            )
+            remediation_changed = True
+
+        # Update Intune software deployment tracking
+        if cmd["action"] in ("install_software", "uninstall_software"):
+            sw_status = ("installed" if cmd["action"] == "install_software" else "uninstalled") if body.status == "completed" else "failed"
+            conn.execute(
+                """
+                UPDATE software_deployments
+                SET status = ?, output_summary = ?, result_json = ?, completed_at = ?
+                WHERE command_id = ? AND org_id = ?
+                """,
+                (sw_status, summary[:300], json.dumps(body.result), now, cmd_id, agent["org_id"]),
+            )
+            software_changed = True
+
+        # Persist Intune compliance, installed apps inventory, or OS updates into endpoint telemetry
+        if body.status == "completed" and cmd["action"] in ("list_installed_software", "sync_intune_compliance", "check_os_updates"):
+            ep_trow = conn.execute("SELECT telemetry_json FROM endpoints WHERE id = ?", (agent["id"],)).fetchone()
+            tel_obj = {}
+            try:
+                tel_obj = json.loads((ep_trow["telemetry_json"] if ep_trow else "{}") or "{}")
+            except Exception:
+                tel_obj = {}
+            if cmd["action"] == "list_installed_software":
+                tel_obj["installed_apps"] = (body.result or {}).get("apps", [])
+                tel_obj["installed_apps_at"] = now
+            elif cmd["action"] == "sync_intune_compliance":
+                tel_obj["intune_compliance"] = body.result
+                tel_obj["intune_compliance_at"] = now
+            elif cmd["action"] == "check_os_updates":
+                tel_obj["os_updates"] = body.result
+                tel_obj["os_updates_at"] = now
+            conn.execute("UPDATE endpoints SET telemetry_json = ? WHERE id = ?", (json.dumps(tel_obj), agent["id"]))
+            software_changed = True
+
+        # Write persistent unified system log
+        log_cat = (
+            "remediation" if cmd["action"] == "run_remediation_script" or remediation_changed
+            else ("software" if cmd["action"] in ("install_software", "uninstall_software") else ("intune" if cmd["action"] in ("list_installed_software", "sync_intune_compliance", "check_os_updates", "install_os_updates") else "mdm"))
+        )
+        write_system_log(
+            agent["org_id"],
+            log_cat,
+            "info" if body.status == "completed" else "error",
+            agent["hostname"],
+            summary or f"MDM '{cmd['action']}' {body.status} on {agent['hostname']}",
+            endpoint_id=agent["id"],
+            hostname=agent["hostname"],
+            details={"command_id": cmd_id, "action": cmd["action"], "status": body.status},
+            conn=conn,
         )
         if body.status == "completed":
             if cmd["action"] == "isolate_host":
@@ -452,7 +551,10 @@ async def submit_command_result(
             "endpoint_removed",
             {"id": agent["id"], "hostname": agent["hostname"], "reason": "self_uninstall"},
         )
-    summary = str((body.result or {}).get("summary") or "").strip()
+    if remediation_changed:
+        ws_manager.publish_sync(agent["org_id"], "remediation_updated", {"command_id": cmd_id, "status": body.status})
+    if software_changed:
+        ws_manager.publish_sync(agent["org_id"], "software_deployment_updated", {"command_id": cmd_id, "status": body.status})
     ws_manager.publish_sync(
         agent["org_id"],
         "command_result",

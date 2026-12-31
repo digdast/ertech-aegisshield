@@ -62,6 +62,7 @@
       <div class="nav-group-label">Command</div>
       <button class="nav-item active" data-view="overview" data-tip="Overall 0-100 Security Fabric score, live KPIs, quick actions, and real-time WebSocket SOC event stream."><span>&#128202;</span><span class="nav-label">Security Fabric</span></button>
       <button class="nav-item" data-view="endpoints" data-tip="GravityZone-style MDM fleet console: inspect Defender/Firewall/OS posture and send remote scans, sweeps, or host isolation."><span>&#128187;</span><span class="nav-label">Endpoints &amp; MDM</span></button>
+      <button class="nav-item" data-view="software" data-tip="Intune-class MDM: deploy/uninstall apps silently (winget/apt/dnf/brew), view installed app inventory, OS updates, and BitLocker compliance."><span>&#128230;</span><span class="nav-label">Apps &amp; Intune MDM</span></button>
       <div class="nav-group-label">Protection</div>
       <button class="nav-item" data-view="threats" data-tip="Run on-demand multi-engine malware scans (YARA, hashes, entropy, ClamAV), triage alerts, and manage AES-256-GCM Quarantine Vault."><span>&#128737;&#65039;</span><span class="nav-label">Malware &amp; Quarantine</span></button>
       <button class="nav-item" data-view="ransomware" data-tip="7-Layer Anti-Ransomware Shield: canary tripwires, entropy guard, shadow-copy kill-switch, CFA/ASR, snapshots, and safe simulation drill."><span>&#129516;</span><span class="nav-label">Ransomware Shield</span></button>
@@ -71,9 +72,11 @@
       <button class="nav-item" data-view="vlans" data-tip="Scan all 13 ERTechLab VLANs or custom RFC1918 CIDRs for open ports, banners, TLS issues, rogue devices, and isolation breaches."><span>&#127760;</span><span class="nav-label">Cross-VLAN Scanner</span></button>
       <button class="nav-item" data-view="relays" data-tip="Deploy outbound-only NAT-traversing Private Network Relay Sensors to scan customer LANs with zero open inbound firewall ports."><span>&#128225;</span><span class="nav-label">Network Relays</span></button>
       <button class="nav-item" data-view="ai_teams" data-tip="Autonomous AI Teams: Team 1 (AST hardening, pytest QA, QA-gated patching w/ rollback) &amp; Team 2 (live CISA KEV/OSV/Abuse.ch scrapers)."><span>&#129302;</span><span class="nav-label">AI Teams &amp; Patching</span></button>
+      <button class="nav-item" data-view="remediations" data-tip="Autonomous Remediation Agent (FixForge): OS-specific recommendations, 1-click Auto-Fix with verification, and SHA-256 verified .ps1/.sh Script Repository."><span>&#128295;</span><span class="nav-label">Remediation &amp; Scripts</span></button>
       <div class="nav-group-label">Governance</div>
       <button class="nav-item" data-view="policies" data-tip="Create and manage reusable MDM hardening policies (Realtime AV, Ransomware Canary, ASR, Firewall, IDS, Auto-Quarantine/Isolate)."><span>&#128274;</span><span class="nav-label">Policies &amp; Hardening</span></button>
       <button class="nav-item" data-view="installers" data-tip="Generate rotating enrollment tokens and copy SHA-256 verified installers for Windows, macOS, Linux, FreeBSD, Docker, K3s, Android &amp; iOS."><span>&#128229;</span><span class="nav-label">Installers &amp; Tokens</span></button>
+      <button class="nav-item" data-view="logs" data-tip="Live unified log viewer combining MDM commands, remediations, software deployments, threats, IDS alerts, audit trail &amp; background work with export."><span>&#128221;</span><span class="nav-label">Live System Logs</span></button>
       <button class="nav-item" data-view="audit" data-tip="Immutable searchable audit log of every login, scan, DNS override, patch, and MDM command with one-click CEF/JSON SIEM export."><span>&#128220;</span><span class="nav-label">Audit &amp; SIEM Export</span></button>
       <button class="nav-item" data-view="settings" data-tip="Manage SaaS plan &amp; hard quotas, team RBAC members, scoped API keys, SSRF-safe HMAC webhooks, and admin password rotation."><span>&#9881;&#65039;</span><span class="nav-label">Org &amp; Settings</span></button>
 
@@ -173,6 +176,19 @@
             <div class="glass panel">
               <div class="panel-head"><h3>Recent Threats &amp; IDS Alerts</h3></div>
               <div class="feed-list" id="overview-alerts"></div>
+            </div>
+          </div>
+
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>Security Recommendations &amp; Auto-Fix</h3>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-sm btn-primary" onclick="runRemediationAgent(false)" data-tip="Run FixForge Remediation Agent to evaluate all hosts, verify fixes, and generate per-OS remediation scripts.">Run Agent</button>
+                <button class="btn btn-sm btn-cyan" onclick="switchView('remediations')">Open Remediation Hub</button>
+              </div>
+            </div>
+            <div class="feed-list" id="overview-recs">
+              <div class="feed-item"><span style="color:var(--muted);">Loading recommendations...</span></div>
             </div>
           </div>
         </section>
@@ -658,6 +674,151 @@
           </div>
         </section>
 
+        <!-- 2B. APPS & INTUNE MDM -->
+        <section id="view-software" class="view-section">
+          <div class="kpi-grid" id="intune-kpis"></div>
+
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>Endpoint Compliance Scorecard &amp; Inventory (Intune-Class MDM)</h3>
+              <button class="btn btn-sm" onclick="loadSoftwareIntune(true)">Refresh Fleet</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Host</th><th>OS</th><th>Compliance</th><th>Installed Apps</th><th>Pending Updates</th><th>Actions</th></tr></thead>
+                <tbody id="intune-endpoints-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>Software &amp; Application Catalog (Silent Deploy)</h3>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <select id="sw-filter-os" style="width:auto;" onchange="loadSoftwareIntune()">
+                  <option value="">All OSes</option>
+                  <option value="windows">Windows (winget)</option>
+                  <option value="linux">Linux (apt/dnf)</option>
+                  <option value="macos">macOS (brew)</option>
+                </select>
+                <select id="sw-target-host" style="width:auto;" data-tip="Select target MDM endpoint for 1-click silent software install or uninstall."></select>
+              </div>
+            </div>
+            <div id="sw-catalog-grid" class="grid-3"></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="glass panel">
+              <div class="panel-head"><h3>Add Custom App Package</h3></div>
+              <form id="sw-pkg-form">
+                <div class="form-row">
+                  <div><label>App Name</label><input id="sw-name" required placeholder="VLC Media Player" /></div>
+                  <div><label>Target OS</label><select id="sw-os"><option value="windows">Windows</option><option value="linux">Linux</option><option value="macos">macOS</option></select></div>
+                  <div><label>Manager</label><select id="sw-mgr"><option value="winget">winget</option><option value="apt">apt</option><option value="dnf">dnf</option><option value="brew">brew</option><option value="msi_url">MSI (HTTPS)</option></select></div>
+                </div>
+                <div class="form-row">
+                  <div style="grid-column:span 2;"><label>Package ID / HTTPS MSI URL</label><input id="sw-ref" required placeholder="VideoLAN.VLC or https://..." /></div>
+                  <div><label>Category</label><input id="sw-cat" value="utility" /></div>
+                </div>
+                <button class="btn btn-primary btn-sm" type="submit">Add to Catalog</button>
+              </form>
+            </div>
+
+            <div class="glass panel">
+              <div class="panel-head"><h3>Recent Software Deployments</h3></div>
+              <div class="feed-list" id="sw-deployments-list" style="max-height:240px;"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6B. REMEDIATION AGENT & SCRIPT REPOSITORY -->
+        <section id="view-remediations" class="view-section">
+          <div class="kpi-grid" id="rem-kpis"></div>
+
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>Autonomous Remediation Agent (FixForge) &amp; Fleet Recommendations</h3>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" onclick="runRemediationAgent(false)" data-tip="Inspect every endpoint, threat, IDS alert, and CVE to generate fresh recommendations and verify fixes.">Run Remediation Agent</button>
+                <button class="btn btn-cyan btn-sm" onclick="autoFixAllRecommendations()" data-tip="Automatically dispatch all safe, auto-fixable open recommendations to enrolled online endpoints.">Auto-Fix All Safe</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Severity</th><th>Host / OS</th><th>Recommendation</th><th>Fix Method</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody id="recs-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>OS-Specific Remediation Script Repository (SHA-256 Verified)</h3>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <select id="scr-filter-os" style="width:auto;" onchange="loadRemediations()">
+                  <option value="">All OSes</option>
+                  <option value="windows">Windows (.ps1)</option>
+                  <option value="linux">Linux (.sh)</option>
+                  <option value="macos">macOS (.sh)</option>
+                  <option value="freebsd">FreeBSD (.sh)</option>
+                </select>
+                <button class="btn btn-primary btn-sm" onclick="openNewScriptModal()">+ Generate / Add Script</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>OS / Shell</th><th>Title</th><th>Category</th><th>Risk</th><th>Source</th><th>Runs (OK)</th><th>Actions</th></tr></thead>
+                <tbody id="scripts-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7B. LIVE SYSTEM LOGS -->
+        <section id="view-logs" class="view-section">
+          <div class="glass panel">
+            <div class="panel-head">
+              <h3>Live Unified System &amp; Event Logs</h3>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <label style="display:flex; align-items:center; gap:5px; margin:0; font-size:0.78rem; color:var(--muted); cursor:pointer;">
+                  <input type="checkbox" id="logs-live-toggle" checked style="width:auto;" /> Live Stream
+                </label>
+                <a class="btn btn-sm btn-cyan" href="/api/logs/export?fmt=txt">Export TXT</a>
+                <a class="btn btn-sm" href="/api/logs/export?fmt=json">Export JSON</a>
+              </div>
+            </div>
+            <div class="form-row" style="margin-bottom:12px;">
+              <div>
+                <select id="logs-cat" onchange="loadSystemLogs()">
+                  <option value="">All Categories</option>
+                  <option value="mdm">MDM Commands</option>
+                  <option value="remediation">Remediations</option>
+                  <option value="software">Software Deploy</option>
+                  <option value="intune">Intune Compliance</option>
+                  <option value="threat">Threats</option>
+                  <option value="ids">IDS Alerts</option>
+                  <option value="audit">Audit Trail</option>
+                  <option value="activity">Live Activity</option>
+                </select>
+              </div>
+              <div>
+                <select id="logs-lvl" onchange="loadSystemLogs()">
+                  <option value="">All Levels</option>
+                  <option value="critical">Critical</option>
+                  <option value="error">Error</option>
+                  <option value="warn">Warn</option>
+                  <option value="info">Info</option>
+                </select>
+              </div>
+              <div style="grid-column:span 2;">
+                <input id="logs-search" placeholder="Search host, message, script, app, or action..." oninput="clearTimeout(window.__logSearchT); window.__logSearchT=setTimeout(loadSystemLogs, 220);" />
+              </div>
+            </div>
+            <div id="logs-summary-badges" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;"></div>
+            <div class="work-log" id="logs-stream" style="max-height:520px; font-size:0.78rem; line-height:1.55;"></div>
+          </div>
+        </section>
+
         <!-- 8. AUDIT & SIEM -->
         <section id="view-audit" class="view-section">
           <div class="glass panel">
@@ -823,6 +984,56 @@
         <a class="btn btn-sm btn-primary" href="/wiki" target="_blank">Complete Wiki</a>
         <a class="btn btn-sm btn-cyan" href="{{ github_releases_url }}" target="_blank">GitHub Releases</a>
         <a class="btn btn-sm" href="{{ github_repo_url }}" target="_blank">Source Code</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Script Preview / Edit / Generate / Deploy Modal -->
+  <div id="script-modal" class="auth-overlay" style="display:none;">
+    <div class="glass auth-card" style="max-width:780px; width:95%;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 id="scr-modal-title">Remediation Script</h3>
+        <button type="button" class="btn btn-sm" onclick="document.getElementById('script-modal').style.display='none'">Close</button>
+      </div>
+      <div class="form-row">
+        <div style="grid-column:span 2;"><label>Title</label><input id="scm-title" placeholder="Harden Windows Firewall &amp; SMBv1" /></div>
+        <div><label>Target OS</label><select id="scm-os"><option value="windows">Windows (.ps1)</option><option value="linux">Linux (.sh)</option><option value="macos">macOS (.sh)</option><option value="freebsd">FreeBSD (.sh)</option></select></div>
+      </div>
+      <div class="form-row">
+        <div style="grid-column:span 2;"><label>Issue / Description (for AI generator)</label><input id="scm-desc" placeholder="Describe the issue to fix or audit..." /></div>
+        <div><label>Risk</label><select id="scm-risk"><option value="low">Low (Safe)</option><option value="medium">Medium</option><option value="high">High</option></select></div>
+      </div>
+      <div style="display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-cyan btn-sm" onclick="generateScriptFromModal()">&#129302; AI Generate Script</button>
+        <span id="scm-sha" class="mono" style="font-size:0.72rem; color:var(--dim); align-self:center;"></span>
+      </div>
+      <label>Script Code</label>
+      <textarea id="scm-body" rows="10" class="mono" style="width:100%; font-size:0.78rem; margin-bottom:10px;"></textarea>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <select id="scm-deploy-host" style="width:auto;"></select>
+          <button type="button" class="btn btn-primary btn-sm" id="scm-deploy-btn" onclick="deployScriptFromModal()">Run on Host</button>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-sm" onclick="saveScriptFromModal()">Save Script</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Installed Apps Inventory Modal -->
+  <div id="apps-modal" class="auth-overlay" style="display:none;">
+    <div class="glass auth-card" style="max-width:740px; width:94%;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 id="apps-modal-title">Installed Applications</h3>
+        <button type="button" class="btn btn-sm" onclick="document.getElementById('apps-modal').style.display='none'">Close</button>
+      </div>
+      <input id="apps-modal-search" placeholder="Filter installed apps..." style="margin-bottom:10px;" oninput="filterAppsModal()" />
+      <div class="table-wrap" style="max-height:420px; overflow-y:auto;">
+        <table>
+          <thead><tr><th>Application</th><th>Version</th><th>Publisher</th></tr></thead>
+          <tbody id="apps-modal-tbody"></tbody>
+        </table>
       </div>
     </div>
   </div>

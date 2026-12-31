@@ -15,6 +15,7 @@ let forceFreshNext = false;
 const VIEW_TITLES = {
   overview: 'Security Fabric Overview',
   endpoints: 'Endpoints & MDM Fleet Control',
+  software: 'Apps, Software Deployment & Intune Compliance',
   threats: 'Malware Scanner, Threats & Quarantine Vault',
   ransomware: 'AegisRansomShield — 7-Layer Anti-Ransomware Defense',
   webshield: 'AegisWebShield — Malicious Website Blocking & Multi-DNS Sync',
@@ -22,8 +23,10 @@ const VIEW_TITLES = {
   vlans: 'Cross-VLAN Network & Exposure Scanner',
   relays: 'Private Network Relay Sensors (NAT-Traversing)',
   ai_teams: 'Autonomous AI Hardening, QA, Patching & CVE Scraper Teams',
+  remediations: 'Remediation Agent (FixForge) & OS Script Repository',
   policies: 'Security Policies & Hardening Profiles',
   installers: 'One-Click Installers & Enrollment Tokens',
+  logs: 'Live Unified System & Event Logs',
   audit: 'Immutable Audit Trail & SIEM Export',
   settings: 'Organization & Security Settings',
 };
@@ -119,6 +122,7 @@ async function loadCurrentView() {
   try {
     if (currentView === 'overview') await loadOverview();
     else if (currentView === 'endpoints') await loadEndpoints();
+    else if (currentView === 'software') await loadSoftwareIntune();
     else if (currentView === 'threats') await loadThreatsAndQuarantine();
     else if (currentView === 'ransomware') await loadRansomware();
     else if (currentView === 'webshield') await loadWebShield();
@@ -126,8 +130,10 @@ async function loadCurrentView() {
     else if (currentView === 'vlans') await loadVlansAndHosts();
     else if (currentView === 'relays') await loadRelays();
     else if (currentView === 'ai_teams') await loadAITeams();
+    else if (currentView === 'remediations') await loadRemediations();
     else if (currentView === 'policies') await loadPolicies();
     else if (currentView === 'installers') await loadTokens();
+    else if (currentView === 'logs') await loadSystemLogs();
     else if (currentView === 'audit') await loadAudit();
     else if (currentView === 'settings') await loadSettings();
   } catch (err) {
@@ -179,6 +185,32 @@ async function fetchActivities() {
     (res.activities || []).forEach(a => activitiesMap.set(a.id, a));
     renderActivities();
     ensureActivityPolling();
+  } catch {}
+  loadOverviewRecommendations();
+}
+
+async function loadOverviewRecommendations() {
+  const el = document.getElementById('overview-recs');
+  if (!el) return;
+  try {
+    const res = await api('/api/recommendations?status=open');
+    const items = (res.recommendations || []).slice(0, 6);
+    if (!items.length) {
+      el.innerHTML = '<div class="feed-item"><span style="color:#86efac;">All clear — no open recommendations right now. Click Run Agent to re-audit.</span><span class="badge badge-ok">clean</span></div>';
+      return;
+    }
+    el.innerHTML = items.map(r => `
+      <div class="feed-item" style="gap:10px;">
+        <span style="flex:1;">
+          <span class="badge badge-${esc(r.severity)}">${esc(r.severity)}</span>
+          <strong style="margin-left:6px;">${esc(r.title)}</strong>
+          <div style="font-size:0.74rem; color:var(--muted); margin-top:2px;">${esc(r.hostname || 'fleet')} · ${esc(r.target_os)} · ${esc(r.category)}</div>
+        </span>
+        <div style="display:flex; gap:6px;">
+          ${r.endpoint_id ? `<button class="btn btn-sm btn-primary" onclick="fixRecommendation('${esc(r.id)}')">Fix Now</button>` : ''}
+        </div>
+      </div>
+    `).join('');
   } catch {}
 }
 
@@ -296,6 +328,21 @@ function connectWS() {
     try {
       const msg = JSON.parse(evt.data);
       if (msg.type === 'connected' || msg.type === 'pong') return;
+      if (msg.type === 'system_log') {
+        if (currentView === 'logs' && document.getElementById('logs-live-toggle')?.checked) {
+          prependSystemLogLine(msg.data);
+        }
+        return;
+      }
+      if (msg.type === 'remediation_updated') {
+        invalidatePrefix('/api/recommendations', '/api/remediations');
+        if (currentView === 'remediations') loadRemediations();
+        if (currentView === 'overview') loadOverviewRecommendations();
+      }
+      if (msg.type === 'software_deployment_updated') {
+        invalidatePrefix('/api/intune');
+        if (currentView === 'software') loadSoftwareIntune();
+      }
       if (msg.type === 'activity_update') {
         upsertActivity(msg.data, true);
         return;
@@ -415,6 +462,32 @@ async function loadOverview() {
     } else if (banner) {
       banner.style.display = 'none';
     }
+  } catch {}
+  loadOverviewRecommendations();
+}
+
+async function loadOverviewRecommendations() {
+  const el = document.getElementById('overview-recs');
+  if (!el) return;
+  try {
+    const res = await api('/api/recommendations?status=open');
+    const items = (res.recommendations || []).slice(0, 6);
+    if (!items.length) {
+      el.innerHTML = '<div class="feed-item"><span style="color:#86efac;">All clear — no open recommendations right now. Click Run Agent to re-audit.</span><span class="badge badge-ok">clean</span></div>';
+      return;
+    }
+    el.innerHTML = items.map(r => `
+      <div class="feed-item" style="gap:10px;">
+        <span style="flex:1;">
+          <span class="badge badge-${esc(r.severity)}">${esc(r.severity)}</span>
+          <strong style="margin-left:6px;">${esc(r.title)}</strong>
+          <div style="font-size:0.74rem; color:var(--muted); margin-top:2px;">${esc(r.hostname || 'fleet')} · ${esc(r.target_os)} · ${esc(r.category)}</div>
+        </span>
+        <div style="display:flex; gap:6px;">
+          ${r.endpoint_id ? `<button class="btn btn-sm btn-primary" onclick="fixRecommendation('${esc(r.id)}')">Fix Now</button>` : ''}
+        </div>
+      </div>
+    `).join('');
   } catch {}
 }
 
@@ -677,6 +750,9 @@ window.openEndpointDrawer = async function (epId, silent = false) {
     ['defender_update', 'Update Defender', ''],
     ['enforce_firewall', 'Enforce Firewall', ''],
     ['collect_diagnostics', 'Diagnostics', ''],
+    ['sync_intune_compliance', 'Sync Compliance', 'btn-cyan'],
+    ['list_installed_software', 'Installed Apps', ''],
+    ['check_os_updates', 'Check OS Updates', ''],
     [ep.status === 'isolated' ? 'unisolate_host' : 'isolate_host', ep.status === 'isolated' ? 'Unisolate Host' : 'Isolate Host', ep.status === 'isolated' ? 'btn-primary' : 'btn-danger'],
   ];
 
@@ -1172,6 +1248,32 @@ async function loadSettings() {
     document.getElementById('webhooks-list').innerHTML = webhooks.length ? webhooks.map(w =>
       `<div class="feed-item"><span><strong>${esc(w.name)}</strong><br/><span class="mono" style="font-size:0.72rem;color:var(--dim);">${esc(w.url)}</span></span><button class="btn btn-sm btn-danger" onclick="delWebhook('${esc(w.id)}')">Delete</button></div>`
     ).join('') : '<div class="feed-item" style="color:var(--muted);">No webhooks configured yet.</div>';
+  } catch {}
+  loadOverviewRecommendations();
+}
+
+async function loadOverviewRecommendations() {
+  const el = document.getElementById('overview-recs');
+  if (!el) return;
+  try {
+    const res = await api('/api/recommendations?status=open');
+    const items = (res.recommendations || []).slice(0, 6);
+    if (!items.length) {
+      el.innerHTML = '<div class="feed-item"><span style="color:#86efac;">All clear — no open recommendations right now. Click Run Agent to re-audit.</span><span class="badge badge-ok">clean</span></div>';
+      return;
+    }
+    el.innerHTML = items.map(r => `
+      <div class="feed-item" style="gap:10px;">
+        <span style="flex:1;">
+          <span class="badge badge-${esc(r.severity)}">${esc(r.severity)}</span>
+          <strong style="margin-left:6px;">${esc(r.title)}</strong>
+          <div style="font-size:0.74rem; color:var(--muted); margin-top:2px;">${esc(r.hostname || 'fleet')} · ${esc(r.target_os)} · ${esc(r.category)}</div>
+        </span>
+        <div style="display:flex; gap:6px;">
+          ${r.endpoint_id ? `<button class="btn btn-sm btn-primary" onclick="fixRecommendation('${esc(r.id)}')">Fix Now</button>` : ''}
+        </div>
+      </div>
+    `).join('');
   } catch {}
 }
 
@@ -1832,6 +1934,9 @@ function initCommandPalette() {
     { label: 'Action: Scrape Internet Malicious Websites', hint: 'RUN', run: () => { switchView('webshield'); setTimeout(() => document.getElementById('btn-ws-scrape')?.click(), 80); } },
     { label: 'Action: Sync All Connected DNS Servers (Pi-hole)', hint: 'RUN', run: () => { switchView('webshield'); setTimeout(() => document.getElementById('btn-ws-sync-dns')?.click(), 80); } },
     { label: 'Action: Run AI Team 1 Audit + Forge-QA', hint: 'RUN', run: () => { switchView('ai_teams'); setTimeout(() => document.getElementById('btn-run-team1')?.click(), 80); } },
+    { label: 'Action: Run Remediation Agent (FixForge)', hint: 'RUN', run: () => { switchView('remediations'); setTimeout(() => runRemediationAgent(false), 80); } },
+    { label: 'Action: Deploy Software / Check Intune Compliance', hint: 'RUN', run: () => switchView('software') },
+    { label: 'Action: Open Live Unified System Logs', hint: 'LOGS', run: () => switchView('logs') },
     { label: 'Action: Scrape Live CISA KEV / OSV / Abuse.ch CVEs', hint: 'RUN', run: () => { switchView('ai_teams'); setTimeout(() => document.getElementById('btn-run-team2')?.click(), 80); } },
     { label: 'Action: Test EICAR Antivirus Detection', hint: 'RUN', run: () => { switchView('threats'); setTimeout(() => document.getElementById('btn-test-eicar')?.click(), 80); } },
     { label: 'Action: Toggle Live Work Console', hint: 'UI', run: () => setWorkDockOpen(document.getElementById('work-dock').classList.contains('collapsed')) },
@@ -1885,6 +1990,395 @@ function initCommandPalette() {
     }
   });
 }
+
+/* ---------- Remediation Agent & OS Script Repository ---------- */
+let cachedScripts = [];
+let activeModalScriptId = null;
+
+window.loadRemediations = async function () {
+  const osFilter = document.getElementById('scr-filter-os')?.value || '';
+  const [recRes, scrRes] = await Promise.all([
+    api('/api/recommendations'),
+    api(`/api/remediations/scripts${osFilter ? `?target_os=${encodeURIComponent(osFilter)}` : ''}`),
+  ]);
+  const c = recRes.counts || {};
+  const kpi = document.getElementById('rem-kpis');
+  if (kpi) {
+    kpi.innerHTML = [
+      ['Open Issues', c.open || 0, 'Awaiting fix', c.open ? '#fcd34d' : '#86efac'],
+      ['Remediating', c.remediating || 0, 'Active on agents', '#7dd3fc'],
+      ['Verified Fixed', c.fixed || 0, 'Closed & confirmed', '#86efac'],
+      ['Failed Fixes', c.failed || 0, 'Review script output', c.failed ? '#fca5a5' : ''],
+      ['Scripts Ready', (scrRes.scripts || []).length, 'SHA-256 verified', ''],
+    ].map(([l, v, s, col]) => `<div class="glass kpi-card"><div class="kpi-label">${esc(l)}</div><div class="kpi-val" style="${col ? 'color:' + col : ''}">${esc(v)}</div><div class="kpi-sub">${esc(s)}</div></div>`).join('');
+  }
+
+  const rtbody = document.getElementById('recs-tbody');
+  if (rtbody) {
+    const recs = recRes.recommendations || [];
+    rtbody.innerHTML = recs.length ? recs.map(r => `<tr>
+      <td><span class="badge badge-${esc(r.severity)}">${esc(r.severity)}</span></td>
+      <td><strong>${esc(r.hostname || 'fleet')}</strong><div class="mono" style="font-size:0.7rem;color:var(--dim);">${esc(r.target_os)}</div></td>
+      <td><strong>${esc(r.title)}</strong><div style="font-size:0.75rem;color:var(--muted);">${esc(r.description)}</div>${r.last_result?.summary ? `<div style="font-size:0.73rem;color:#86efac;margin-top:3px;">${esc(r.last_result.summary)}</div>` : ''}</td>
+      <td class="mono" style="font-size:0.74rem;">${esc(r.fix_action || 'manual')}${r.auto_fixable ? ' <span class="badge badge-ok" style="font-size:0.62rem;">AUTO-SAFE</span>' : ''}</td>
+      <td><span class="badge badge-${esc(r.status === 'fixed' ? 'ok' : (r.status === 'remediating' ? 'pending' : (r.status === 'failed' ? 'critical' : 'warn')))}">${esc(r.status)}</span></td>
+      <td style="display:flex; gap:5px; flex-wrap:wrap;">
+        ${r.endpoint_id && r.status !== 'fixed' && r.status !== 'dismissed' ? `<button class="btn btn-sm btn-primary" onclick="fixRecommendation('${esc(r.id)}')">Fix Now</button>` : ''}
+        ${r.status !== 'fixed' ? `<button class="btn btn-sm" onclick="verifyRecommendation('${esc(r.id)}')">Verify</button>` : ''}
+        ${r.status === 'open' ? `<button class="btn btn-sm" onclick="dismissRecommendation('${esc(r.id)}')">Dismiss</button>` : ''}
+      </td>
+    </tr>`).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px;">No recommendations yet — click <strong>Run Remediation Agent</strong> to analyze your fleet!</td></tr>';
+  }
+
+  cachedScripts = scrRes.scripts || [];
+  const stbody = document.getElementById('scripts-tbody');
+  if (stbody) {
+    stbody.innerHTML = cachedScripts.length ? cachedScripts.map(s => `<tr>
+      <td><span class="badge badge-info">${esc(s.target_os)}</span> <span class="mono" style="font-size:0.7rem;color:var(--dim);">${esc(s.shell_type)}</span></td>
+      <td><strong>${esc(s.title)}</strong><div style="font-size:0.74rem;color:var(--muted);">${esc(s.description)}</div></td>
+      <td class="mono" style="font-size:0.75rem;">${esc(s.category)}</td>
+      <td><span class="badge badge-${s.risk_level === 'high' ? 'critical' : (s.risk_level === 'medium' ? 'warn' : 'ok')}">${esc(s.risk_level)}</span></td>
+      <td class="mono" style="font-size:0.72rem;color:var(--dim);">${esc(s.source)}</td>
+      <td class="mono">${esc(s.run_count || 0)} (${esc(s.success_count || 0)} ok)</td>
+      <td style="display:flex; gap:5px; flex-wrap:wrap;">
+        <button class="btn btn-sm btn-primary" onclick="openScriptModal('${esc(s.id)}')">View / Deploy</button>
+        ${s.source !== 'builtin' ? `<button class="btn btn-sm btn-danger" onclick="deleteCustomScript('${esc(s.id)}')">Delete</button>` : ''}
+      </td>
+    </tr>`).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px;">No scripts match this OS filter.</td></tr>';
+  }
+};
+
+window.runRemediationAgent = async function (autoSafe = false) {
+  setWorkDockOpen(true);
+  showToast('Running FixForge Remediation Agent...');
+  try {
+    const res = await api('/api/remediations/agent/run', { method: 'POST', body: JSON.stringify({ auto_remediate_safe: autoSafe, use_ai: true }) });
+    showToast(res.summary || 'Remediation Agent complete');
+    fetchActivities();
+    if (currentView === 'remediations') loadRemediations();
+    if (currentView === 'overview') loadOverviewRecommendations();
+  } catch (err) { showToast(err.message, true); }
+};
+
+window.fixRecommendation = async function (recId) {
+  setWorkDockOpen(true);
+  try {
+    const res = await api(`/api/recommendations/${encodeURIComponent(recId)}/fix`, { method: 'POST' });
+    showToast(`Dispatched '${res.action}' → ${res.hostname}${res.endpoint_online === false ? ' (host offline — queued)' : ''}`, res.endpoint_online === false);
+    fetchActivities();
+    if (currentView === 'remediations') loadRemediations();
+    if (currentView === 'overview') loadOverviewRecommendations();
+  } catch (err) { showToast(err.message, true); }
+};
+
+window.verifyRecommendation = async function (recId) {
+  await api(`/api/recommendations/${encodeURIComponent(recId)}/verify`, { method: 'POST' });
+  showToast('Marked verified fixed');
+  loadRemediations();
+};
+
+window.dismissRecommendation = async function (recId) {
+  await api(`/api/recommendations/${encodeURIComponent(recId)}/dismiss`, { method: 'POST' });
+  showToast('Recommendation dismissed');
+  loadRemediations();
+};
+
+window.autoFixAllRecommendations = async function () {
+  if (!confirm('Dispatch all safe, auto-fixable open recommendations to enrolled endpoints?')) return;
+  setWorkDockOpen(true);
+  try {
+    const res = await api('/api/recommendations/auto-fix-all', { method: 'POST' });
+    showToast(`Auto-fix dispatched ${res.dispatched_count} remediation(s)`);
+    fetchActivities();
+    loadRemediations();
+  } catch (err) { showToast(err.message, true); }
+};
+
+async function populateHostSelect(selectId) {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  const { endpoints } = await api('/api/endpoints');
+  const prev = sel.value;
+  sel.innerHTML = (endpoints || []).map(e => `<option value="${esc(e.id)}">${esc(e.hostname)} (${esc(e.os_type)} · ${e.is_online ? 'online' : 'offline'})</option>`).join('') || '<option value="">No endpoints</option>';
+  if (prev && endpoints.some(e => e.id === prev)) sel.value = prev;
+}
+
+window.openNewScriptModal = async function () {
+  activeModalScriptId = null;
+  document.getElementById('scr-modal-title').textContent = 'Generate / Create Remediation Script';
+  document.getElementById('scm-title').value = '';
+  document.getElementById('scm-desc').value = '';
+  document.getElementById('scm-body').value = '';
+  document.getElementById('scm-sha').textContent = '';
+  document.getElementById('scm-deploy-btn').style.display = 'none';
+  await populateHostSelect('scm-deploy-host');
+  document.getElementById('script-modal').style.display = 'flex';
+};
+
+window.openScriptModal = async function (scriptId) {
+  const s = cachedScripts.find(x => x.id === scriptId);
+  if (!s) return;
+  activeModalScriptId = s.id;
+  document.getElementById('scr-modal-title').textContent = s.title;
+  document.getElementById('scm-title').value = s.title;
+  document.getElementById('scm-os').value = s.target_os === 'all' ? 'linux' : s.target_os;
+  document.getElementById('scm-desc').value = s.description || '';
+  document.getElementById('scm-risk').value = s.risk_level || 'low';
+  document.getElementById('scm-body').value = s.script_body || '';
+  document.getElementById('scm-sha').textContent = `SHA-256: ${(s.script_sha256 || '').slice(0, 16)}…`;
+  document.getElementById('scm-deploy-btn').style.display = 'inline-flex';
+  await populateHostSelect('scm-deploy-host');
+  document.getElementById('script-modal').style.display = 'flex';
+};
+
+window.generateScriptFromModal = async function () {
+  const title = document.getElementById('scm-title').value.trim() || 'OS Security Hardening Audit';
+  const target_os = document.getElementById('scm-os').value;
+  const issue_description = document.getElementById('scm-desc').value.trim() || title;
+  const risk_level = document.getElementById('scm-risk').value;
+  try {
+    showToast('AI Remediation Agent generating script...');
+    const res = await api('/api/remediations/scripts/generate', {
+      method: 'POST',
+      body: JSON.stringify({ title, target_os, issue_description, risk_level, use_ai: true }),
+    });
+    const s = res.script;
+    activeModalScriptId = s.id;
+    document.getElementById('scm-body').value = s.script_body;
+    document.getElementById('scm-sha').textContent = `SHA-256: ${(s.script_sha256 || '').slice(0, 16)}… (${s.source})`;
+    document.getElementById('scm-deploy-btn').style.display = 'inline-flex';
+    showToast(`Generated ${target_os} script!`);
+    loadRemediations();
+  } catch (err) { showToast(err.message, true); }
+};
+
+window.saveScriptFromModal = async function () {
+  const target_os = document.getElementById('scm-os').value;
+  const shell_type = target_os === 'windows' ? 'powershell' : (target_os === 'freebsd' ? 'sh' : 'bash');
+  const payload = {
+    title: document.getElementById('scm-title').value.trim(),
+    description: document.getElementById('scm-desc').value.trim(),
+    target_os,
+    shell_type,
+    risk_level: document.getElementById('scm-risk').value,
+    script_body: document.getElementById('scm-body').value,
+  };
+  try {
+    if (activeModalScriptId) {
+      await api(`/api/remediations/scripts/${encodeURIComponent(activeModalScriptId)}`, { method: 'PUT', body: JSON.stringify(payload) });
+      showToast('Updated remediation script');
+    } else {
+      await api('/api/remediations/scripts', { method: 'POST', body: JSON.stringify(payload) });
+      showToast('Saved new remediation script');
+    }
+    document.getElementById('script-modal').style.display = 'none';
+    loadRemediations();
+  } catch (err) { showToast(err.message, true); }
+};
+
+window.deployScriptFromModal = async function () {
+  const epId = document.getElementById('scm-deploy-host').value;
+  if (!activeModalScriptId || !epId) { showToast('Save script and select a target host', true); return; }
+  setWorkDockOpen(true);
+  try {
+    const res = await api(`/api/remediations/scripts/${encodeURIComponent(activeModalScriptId)}/deploy`, {
+      method: 'POST',
+      body: JSON.stringify({ endpoint_ids: [epId] }),
+    });
+    showToast(`Deployed script to ${res.deployed_count} host(s)`);
+    document.getElementById('script-modal').style.display = 'none';
+    fetchActivities();
+    loadRemediations();
+  } catch (err) { showToast(err.message, true); }
+};
+
+window.deleteCustomScript = async function (sid) {
+  if (!confirm('Delete this custom remediation script?')) return;
+  await api(`/api/remediations/scripts/${encodeURIComponent(sid)}`, { method: 'DELETE' });
+  showToast('Deleted script');
+  loadRemediations();
+};
+
+/* ---------- Apps, Software Deployment & Intune MDM ---------- */
+let cachedIntuneEndpoints = [];
+let activeAppsList = [];
+
+window.loadSoftwareIntune = async function (fresh = false) {
+  if (fresh) invalidatePrefix('/api/intune');
+  const osFilter = document.getElementById('sw-filter-os')?.value || '';
+  const [ov, pkgsRes, depRes] = await Promise.all([
+    api('/api/intune/overview'),
+    api(`/api/intune/packages${osFilter ? `?target_os=${encodeURIComponent(osFilter)}` : ''}`),
+    api('/api/intune/deployments'),
+  ]);
+  const cs = ov.compliance_summary || {};
+  document.getElementById('intune-kpis').innerHTML = [
+    ['Compliant Hosts', cs.compliant || 0, 'BitLocker + AV + FW', cs.compliant ? '#86efac' : ''],
+    ['Non-Compliant', cs.non_compliant || 0, 'Needs remediation', cs.non_compliant ? '#fca5a5' : '#86efac'],
+    ['Pending Audit', cs.pending_eval || 0, 'Run Sync Compliance', ''],
+    ['App Catalog', ov.packages_count || 0, 'winget / apt / brew', ''],
+    ['Apps Deployed', (ov.deployments || {}).installed || 0, 'Verified silent installs', '#86efac'],
+  ].map(([l, v, s, col]) => `<div class="glass kpi-card"><div class="kpi-label">${esc(l)}</div><div class="kpi-val" style="${col ? 'color:' + col : ''}">${esc(v)}</div><div class="kpi-sub">${esc(s)}</div></div>`).join('');
+
+  cachedIntuneEndpoints = ov.endpoints || [];
+  const targetSel = document.getElementById('sw-target-host');
+  if (targetSel) {
+    const prev = targetSel.value;
+    targetSel.innerHTML = cachedIntuneEndpoints.map(e => `<option value="${esc(e.id)}">${esc(e.hostname)} (${esc(e.os_type)})</option>`).join('') || '<option value="">No endpoints</option>';
+    if (prev && cachedIntuneEndpoints.some(e => e.id === prev)) targetSel.value = prev;
+  }
+
+  document.getElementById('intune-endpoints-tbody').innerHTML = cachedIntuneEndpoints.length ? cachedIntuneEndpoints.map(e => {
+    const comp = e.compliance;
+    const compHtml = comp
+      ? `<span class="badge badge-${comp.compliant ? 'ok' : 'critical'}">${comp.compliant ? 'COMPLIANT' : 'NON-COMPLIANT'} ${esc(comp.compliance_score)}/100</span>`
+      : '<span class="badge badge-muted">Pending</span>';
+    const updCount = (e.os_updates && e.os_updates.count !== undefined) ? `${e.os_updates.count} pending` : '—';
+    return `<tr>
+      <td><strong>${esc(e.hostname)}</strong></td>
+      <td class="mono" style="font-size:0.78rem;">${esc(e.os_version || e.os_type)}</td>
+      <td>${compHtml}</td>
+      <td>${e.apps_count ? `<button class="btn btn-sm" onclick="openInstalledAppsModal('${esc(e.id)}')">${esc(e.apps_count)} apps</button>` : '<span style="color:var(--muted);">Not synced</span>'}</td>
+      <td class="mono" style="font-size:0.78rem;">${esc(updCount)}</td>
+      <td style="display:flex; gap:5px; flex-wrap:wrap;">
+        <button class="btn btn-sm btn-primary" onclick="triggerIntuneAction('${esc(e.id)}','compliance')">Sync Compliance</button>
+        <button class="btn btn-sm" onclick="triggerIntuneAction('${esc(e.id)}','inventory')">App Inventory</button>
+        <button class="btn btn-sm btn-cyan" onclick="triggerIntuneAction('${esc(e.id)}','os-updates')">Check Updates</button>
+      </td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">No endpoints enrolled yet.</td></tr>';
+
+  const pkgs = pkgsRes.packages || [];
+  document.getElementById('sw-catalog-grid').innerHTML = pkgs.map(p => `
+    <div class="glass feature-card" style="display:flex; flex-direction:column; gap:8px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:1.3rem;">${esc(p.icon || '📦')} <strong>${esc(p.name)}</strong></span>
+        <span class="badge badge-info">${esc(p.manager)}</span>
+      </div>
+      <div style="font-size:0.76rem; color:var(--muted);">${esc(p.description)}</div>
+      <div class="mono" style="font-size:0.7rem; color:var(--dim);">${esc(p.target_os)} · ${esc(p.package_ref)}</div>
+      <div style="display:flex; gap:6px; margin-top:auto;">
+        <button class="btn btn-sm btn-primary" onclick="deploySoftwareApp('${esc(p.id)}','install')">Install</button>
+        <button class="btn btn-sm btn-danger" onclick="deploySoftwareApp('${esc(p.id)}','uninstall')">Uninstall</button>
+      </div>
+    </div>
+  `).join('') || '<div style="color:var(--muted);">No packages match filter.</div>';
+
+  const deps = depRes.deployments || [];
+  document.getElementById('sw-deployments-list').innerHTML = deps.length ? deps.map(d => `
+    <div class="feed-item" style="flex-direction:column; align-items:stretch; gap:4px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span><strong>${esc(d.package_name)}</strong> (${esc(d.action)}) → <span class="mono">${esc(d.hostname)}</span></span>
+        <span class="badge badge-${d.status === 'installed' || d.status === 'uninstalled' ? 'ok' : (d.status === 'failed' ? 'critical' : 'pending')}">${esc(d.status)}</span>
+      </div>
+      ${d.output_summary ? `<div style="font-size:0.73rem;color:var(--muted);">${esc(d.output_summary)}</div>` : ''}
+    </div>
+  `).join('') : '<div class="feed-item" style="color:var(--muted);">No deployments yet.</div>';
+
+  const swForm = document.getElementById('sw-pkg-form');
+  if (swForm && !swForm.dataset.bound) {
+    swForm.dataset.bound = '1';
+    swForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      try {
+        await api('/api/intune/packages', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: document.getElementById('sw-name').value.trim(),
+            target_os: document.getElementById('sw-os').value,
+            manager: document.getElementById('sw-mgr').value,
+            package_ref: document.getElementById('sw-ref').value.trim(),
+            category: document.getElementById('sw-cat').value.trim() || 'utility',
+          }),
+        });
+        swForm.reset();
+        showToast('Added software package to catalog');
+        loadSoftwareIntune(true);
+      } catch (err) { showToast(err.message, true); }
+    });
+  }
+};
+
+window.deploySoftwareApp = async function (packageId, action) {
+  const epId = document.getElementById('sw-target-host')?.value;
+  if (!epId) { showToast('Select a target endpoint first', true); return; }
+  setWorkDockOpen(true);
+  try {
+    await api('/api/intune/deploy', { method: 'POST', body: JSON.stringify({ package_id: packageId, action, endpoint_ids: [epId] }) });
+    showToast(`Queued silent ${action} command`);
+    fetchActivities();
+    loadSoftwareIntune(true);
+  } catch (err) { showToast(err.message, true); }
+};
+
+window.triggerIntuneAction = async function (epId, kind) {
+  setWorkDockOpen(true);
+  try {
+    const opts = kind === 'os-updates' ? { method: 'POST', body: JSON.stringify({ mode: 'check' }) } : { method: 'POST' };
+    await api(`/api/intune/endpoints/${encodeURIComponent(epId)}/${kind}`, opts);
+    showToast(`Queued Intune ${kind} on endpoint`);
+    fetchActivities();
+  } catch (err) { showToast(err.message, true); }
+};
+
+window.openInstalledAppsModal = function (epId) {
+  const ep = cachedIntuneEndpoints.find(e => e.id === epId);
+  if (!ep) return;
+  activeAppsList = ep.installed_apps || [];
+  document.getElementById('apps-modal-title').textContent = `Installed Apps — ${ep.hostname} (${activeAppsList.length})`;
+  document.getElementById('apps-modal-search').value = '';
+  renderAppsModal(activeAppsList);
+  document.getElementById('apps-modal').style.display = 'flex';
+};
+
+function renderAppsModal(list) {
+  document.getElementById('apps-modal-tbody').innerHTML = list.map(a =>
+    `<tr><td><strong>${esc(a.name)}</strong></td><td class="mono">${esc(a.version || '—')}</td><td style="color:var(--muted);">${esc(a.publisher || '—')}</td></tr>`
+  ).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--muted);">No apps found.</td></tr>';
+}
+
+window.filterAppsModal = function () {
+  const q = (document.getElementById('apps-modal-search')?.value || '').trim().toLowerCase();
+  renderAppsModal(activeAppsList.filter(a => !q || `${a.name} ${a.publisher}`.toLowerCase().includes(q)));
+};
+
+/* ---------- Live Unified System Logs ---------- */
+function formatLogLineHtml(l) {
+  const lvlClass = l.level === 'critical' || l.level === 'error' ? 'log-error' : (l.level === 'warn' ? 'log-warn' : 'log-info');
+  const tsShort = l.ts ? new Date(l.ts).toLocaleTimeString() : '';
+  return `<div><span class="log-ts">[${esc(tsShort)}]</span> <span class="badge badge-${l.level === 'critical' || l.level === 'error' ? 'critical' : (l.level === 'warn' ? 'warn' : 'info')}" style="font-size:0.62rem;padding:1px 5px;">${esc(l.level)}</span> <span class="mono" style="color:var(--accent-2);">[${esc(l.category)}]</span> ${l.hostname ? `<strong>${esc(l.hostname)}</strong> ` : ''}<span class="${lvlClass}">${esc(l.message)}</span></div>`;
+}
+
+function prependSystemLogLine(entry) {
+  const el = document.getElementById('logs-stream');
+  if (!el) return;
+  const cat = document.getElementById('logs-cat')?.value || '';
+  const lvl = document.getElementById('logs-lvl')?.value || '';
+  if (cat && entry.category !== cat) return;
+  if (lvl && entry.level !== lvl) return;
+  el.insertAdjacentHTML('afterbegin', formatLogLineHtml({ ts: entry.created_at, ...entry }));
+  while (el.children.length > 250) el.lastElementChild.remove();
+}
+
+window.loadSystemLogs = async function () {
+  const cat = document.getElementById('logs-cat')?.value || '';
+  const lvl = document.getElementById('logs-lvl')?.value || '';
+  const q = document.getElementById('logs-search')?.value || '';
+  const qs = new URLSearchParams();
+  if (cat) qs.set('category', cat);
+  if (lvl) qs.set('level', lvl);
+  if (q) qs.set('q', q);
+  invalidatePrefix('/api/logs');
+  const res = await api(`/api/logs?${qs.toString()}`);
+  const badgesEl = document.getElementById('logs-summary-badges');
+  if (badgesEl) {
+    badgesEl.innerHTML = Object.entries(res.categories || {}).map(([k, v]) => `<span class="badge badge-muted">${esc(k)}: ${esc(v)}</span>`).join('');
+  }
+  const stream = document.getElementById('logs-stream');
+  if (stream) {
+    stream.innerHTML = (res.logs || []).map(formatLogLineHtml).join('') || '<div style="color:var(--muted);text-align:center;padding:18px;">No logs match these filters.</div>';
+  }
+};
 
 (async function init() {
   bindEvents();

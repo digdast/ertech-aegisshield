@@ -35,7 +35,7 @@ from agent.ransomware_shield import (
     SafeZoneSnapshotVault,
     VelocityEntropyGuard,
 )
-from agent import linux_security, macos_security, windows_security
+from agent import intune_ops, linux_security, macos_security, windows_security
 from agent.proc_utils import run_hidden
 
 
@@ -508,6 +508,38 @@ class AegisAgent:
                 return {"ok": True, "snapshot_id": meta["snapshot_id"], "files_count": meta["files_count"]}
             if action == "restore_safe_snapshot":
                 return self.snapshot_vault.restore_snapshot(params["snapshot_id"], params.get("dest_dir"))
+            if action == "run_remediation_script":
+                _prog(30, f"Verifying SHA-256 & running remediation '{params.get('title', 'script')}'...")
+                return intune_ops.run_remediation_script(
+                    script_body=str(params.get("script_body") or ""),
+                    shell_type=str(params.get("shell_type") or ("powershell" if os.name == "nt" else "bash")),
+                    expected_sha256=str(params.get("script_sha256") or ""),
+                    title=str(params.get("title") or "Remediation Script"),
+                )
+            if action in ("install_software", "uninstall_software"):
+                sw_act = "install" if action == "install_software" else "uninstall"
+                _prog(30, f"Running {sw_act} for '{params.get('package_name') or params.get('package_ref')}'...")
+                return intune_ops.deploy_software(
+                    manager=str(params.get("manager") or ""),
+                    package_ref=str(params.get("package_ref") or ""),
+                    action=sw_act,
+                    silent_args=str(params.get("silent_args") or ""),
+                    package_name=str(params.get("package_name") or ""),
+                )
+            if action == "list_installed_software":
+                _prog(35, "Collecting installed application inventory...")
+                return intune_ops.list_installed_software(limit=int(params.get("limit") or 150))
+            if action == "sync_intune_compliance":
+                _prog(35, "Evaluating BitLocker, Defender, Firewall, ASR & CFA compliance...")
+                defender = windows_security.collect_defender_status() if os.name == "nt" else {"supported": False}
+                firewall = windows_security.collect_firewall_status() if os.name == "nt" else linux_security.collect_firewall_status()
+                return intune_ops.collect_intune_compliance(defender=defender, firewall=firewall)
+            if action == "check_os_updates":
+                _prog(35, "Checking pending OS & package security updates...")
+                return intune_ops.check_os_updates()
+            if action == "install_os_updates":
+                _prog(30, "Installing pending OS & package upgrades silently...")
+                return intune_ops.install_os_updates()
             return {"ok": False, "error": f"Unsupported action: {action}"}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}

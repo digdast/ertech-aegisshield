@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import threading
@@ -567,6 +568,112 @@ CREATE INDEX IF NOT EXISTS idx_safe_snaps_org ON safe_snapshots(org_id, created_
 CREATE INDEX IF NOT EXISTS idx_web_domains_org_status ON web_domains(org_id, status, domain);
 CREATE INDEX IF NOT EXISTS idx_web_feeds_org ON web_blocklist_feeds(org_id);
 CREATE INDEX IF NOT EXISTS idx_dns_conn_org ON dns_connectors(org_id);
+
+CREATE TABLE IF NOT EXISTS remediation_scripts (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    target_os TEXT NOT NULL CHECK(target_os IN ('windows','linux','macos','freebsd','all')),
+    shell_type TEXT NOT NULL CHECK(shell_type IN ('powershell','bash','sh')),
+    category TEXT NOT NULL DEFAULT 'hardening',
+    risk_level TEXT NOT NULL DEFAULT 'low' CHECK(risk_level IN ('low','medium','high')),
+    auto_safe INTEGER NOT NULL DEFAULT 1,
+    script_body TEXT NOT NULL,
+    script_sha256 TEXT NOT NULL,
+    rollback_hint TEXT NOT NULL DEFAULT '',
+    verify_hint TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'builtin',
+    run_count INTEGER NOT NULL DEFAULT 0,
+    success_count INTEGER NOT NULL DEFAULT 0,
+    created_by TEXT NOT NULL DEFAULT 'system',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY(org_id) REFERENCES organizations(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS recommendations (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    dedupe_key TEXT NOT NULL,
+    endpoint_id TEXT,
+    hostname TEXT NOT NULL DEFAULT '',
+    target_os TEXT NOT NULL DEFAULT 'all',
+    category TEXT NOT NULL DEFAULT 'hardening',
+    severity TEXT NOT NULL DEFAULT 'medium' CHECK(severity IN ('critical','high','medium','low')),
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    fix_action TEXT NOT NULL DEFAULT '',
+    script_id TEXT,
+    fix_params_json TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','remediating','fixed','failed','dismissed')),
+    auto_fixable INTEGER NOT NULL DEFAULT 0,
+    last_command_id TEXT,
+    last_result_json TEXT NOT NULL DEFAULT '{}',
+    verified_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(org_id, dedupe_key),
+    FOREIGN KEY(org_id) REFERENCES organizations(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS software_packages (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    vendor TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT 'utility',
+    target_os TEXT NOT NULL CHECK(target_os IN ('windows','linux','macos','freebsd')),
+    manager TEXT NOT NULL CHECK(manager IN ('winget','apt','dnf','brew','msi_url','exe_url')),
+    package_ref TEXT NOT NULL,
+    version TEXT NOT NULL DEFAULT 'latest',
+    silent_args TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    icon TEXT NOT NULL DEFAULT '📦',
+    is_builtin INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(org_id) REFERENCES organizations(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS software_deployments (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    package_id TEXT,
+    package_name TEXT NOT NULL,
+    endpoint_id TEXT,
+    hostname TEXT NOT NULL DEFAULT '',
+    target_os TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL CHECK(action IN ('install','uninstall')),
+    command_id TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','dispatched','installed','uninstalled','failed')),
+    output_summary TEXT NOT NULL DEFAULT '',
+    result_json TEXT NOT NULL DEFAULT '{}',
+    deployed_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    completed_at TEXT,
+    FOREIGN KEY(org_id) REFERENCES organizations(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS system_logs (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'system',
+    level TEXT NOT NULL DEFAULT 'info' CHECK(level IN ('debug','info','warn','error','critical')),
+    source TEXT NOT NULL DEFAULT 'server',
+    endpoint_id TEXT,
+    hostname TEXT NOT NULL DEFAULT '',
+    message TEXT NOT NULL,
+    details_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(org_id) REFERENCES organizations(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_rem_scripts_org ON remediation_scripts(org_id, target_os);
+CREATE INDEX IF NOT EXISTS idx_recs_org_status ON recommendations(org_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sw_pkgs_org ON software_packages(org_id, target_os);
+CREATE INDEX IF NOT EXISTS idx_sw_deploys_org ON software_deployments(org_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sys_logs_org ON system_logs(org_id, created_at DESC);
 """
 
 
@@ -659,6 +766,7 @@ def seed_org_defaults(
                     json.dumps(v["expected_isolation"]),
                 ),
             )
+    seed_org_remediations_and_software(conn, org_id)
     return policy_id
 
 
@@ -834,6 +942,7 @@ def init_db() -> None:
                         "UPDATE web_blocklist_feeds SET name = ?, url = ?, fmt = ?, last_error = '' WHERE org_id = ? AND url = ?",
                         (new_name, new_url, new_fmt, oid, old_url),
                     )
+            seed_org_remediations_and_software(conn, oid)
         # Seed default Pi-hole v6 connector entry for bootstrap ERTechLab org (enabled once password configured)
         if org_row:
             has_dns = conn.execute(
@@ -858,6 +967,518 @@ def init_db() -> None:
                         utcnow(),
                     ),
                 )
+
+
+def sha256_text(text: str) -> str:
+    return hashlib.sha256((text or "").encode("utf-8")).hexdigest()
+
+
+BUILTIN_REMEDIATION_SCRIPTS: list[dict[str, Any]] = [
+    # ---- Windows (.ps1) ----
+    {
+        "slug": "win-firewall-enforce",
+        "title": "Enforce Windows Defender Firewall (All Profiles)",
+        "description": "Checks Domain, Private, and Public Windows Firewall profiles and enables any disabled profile.",
+        "target_os": "windows",
+        "shell_type": "powershell",
+        "category": "firewall",
+        "risk_level": "low",
+        "auto_safe": 1,
+        "rollback_hint": "Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled True/False as needed.",
+        "verify_hint": "Get-NetFirewallProfile | Select-Object Name,Enabled",
+        "script_body": (
+            "$ErrorActionPreference = 'Stop'\n"
+            "$profiles = Get-NetFirewallProfile\n"
+            "$disabled = @($profiles | Where-Object { -not $_.Enabled })\n"
+            "if ($disabled.Count -gt 0) {\n"
+            "  try {\n"
+            "    Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled True -ErrorAction Stop\n"
+            "    Write-Output ('Enabled ' + $disabled.Count + ' disabled firewall profile(s).')\n"
+            "  } catch {\n"
+            "    Write-Output ('ELEVATION_REQUIRED: ' + $_.Exception.Message)\n"
+            "  }\n"
+            "} else {\n"
+            "  Write-Output 'OK: All Windows Firewall profiles (Domain, Private, Public) are ENABLED.'\n"
+            "}\n"
+            "$profiles | ForEach-Object { Write-Output ($_.Name + '=' + $_.Enabled) }\n"
+        ),
+    },
+    {
+        "slug": "win-defender-realtime-update",
+        "title": "Verify & Update Microsoft Defender Protection",
+        "description": "Audits real-time protection, behavior monitor, tamper protection, and triggers signature refresh.",
+        "target_os": "windows",
+        "shell_type": "powershell",
+        "category": "antivirus",
+        "risk_level": "low",
+        "auto_safe": 1,
+        "rollback_hint": "Read-only audit + signature refresh; safe to run anytime.",
+        "verify_hint": "Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled,AntivirusSignatureAge",
+        "script_body": (
+            "$s = Get-MpComputerStatus -ErrorAction SilentlyContinue\n"
+            "if (-not $s) { Write-Output 'Defender status unavailable (permission limited).'; exit 0 }\n"
+            "Write-Output ('RealTime=' + $s.RealTimeProtectionEnabled + ' Behavior=' + $s.BehaviorMonitorEnabled + ' Tamper=' + $s.IsTamperProtected + ' SigAgeDays=' + $s.AntivirusSignatureAge)\n"
+            "if (-not $s.RealTimeProtectionEnabled) {\n"
+            "  try { Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop; Write-Output 'Re-enabled RealTimeProtection.' } catch { Write-Output 'ELEVATION_REQUIRED to enable RealTimeProtection.' }\n"
+            "}\n"
+            "if ($s.AntivirusSignatureAge -gt 1) {\n"
+            "  try { Update-MpSignature -ErrorAction Stop; Write-Output 'Updated Defender signatures.' } catch { Write-Output 'ELEVATION_REQUIRED to update Defender signatures.' }\n"
+            "} else { Write-Output 'OK: Defender signatures are up to date.' }\n"
+        ),
+    },
+    {
+        "slug": "win-ransomware-asr-cfa",
+        "title": "Harden Anti-Ransomware (6 ASR Rules + Controlled Folder Access)",
+        "description": "Checks and enables Microsoft Defender Controlled Folder Access and core anti-ransomware ASR rules.",
+        "target_os": "windows",
+        "shell_type": "powershell",
+        "category": "ransomware",
+        "risk_level": "medium",
+        "auto_safe": 0,
+        "rollback_hint": "Set-MpPreference -EnableControlledFolderAccess Disabled",
+        "verify_hint": "Get-MpPreference | Select-Object EnableControlledFolderAccess,AttackSurfaceReductionRules_Ids",
+        "script_body": (
+            "$p = Get-MpPreference -ErrorAction SilentlyContinue\n"
+            "if (-not $p) { Write-Output 'Defender preference unavailable.'; exit 0 }\n"
+            "$guids = @('c1db55ab-c21a-4637-bb3f-a12568109d35','9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2','d4f940ab-401b-4efc-aadc-ad5f3c50688a','be9ba2d9-53ea-4cdc-84e5-9b1eeee46550','3b576869-a4ec-4529-8536-b80a7769e899','5beb7efe-fd9a-4556-801d-275e5ffc04cc')\n"
+            "$actions = @('Enabled','Enabled','Enabled','Enabled','Enabled','Enabled')\n"
+            "Write-Output ('Current CFA=' + [int]$p.EnableControlledFolderAccess + ' ASR_Count=' + @($p.AttackSurfaceReductionRules_Ids).Count)\n"
+            "try {\n"
+            "  Set-MpPreference -EnableControlledFolderAccess Enabled -ErrorAction Stop\n"
+            "  Add-MpPreference -AttackSurfaceReductionRules_Ids $guids -AttackSurfaceReductionRules_Actions $actions -ErrorAction Stop\n"
+            "  Write-Output 'OK: Enabled CFA + 6 anti-ransomware ASR rules.'\n"
+            "} catch {\n"
+            "  Write-Output ('ELEVATION_REQUIRED: Run agent elevated to enforce CFA/ASR (' + $_.Exception.Message + ')')\n"
+            "}\n"
+        ),
+    },
+    {
+        "slug": "win-disable-smbv1-signing",
+        "title": "Audit & Disable Legacy SMBv1 + Check SMB Signing",
+        "description": "Detects SMBv1 exposure (WannaCry/EternalBlue vector) and reports SMB signing configuration.",
+        "target_os": "windows",
+        "shell_type": "powershell",
+        "category": "network",
+        "risk_level": "medium",
+        "auto_safe": 1,
+        "rollback_hint": "Enable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol",
+        "verify_hint": "Get-SmbServerConfiguration | Select-Object EnableSMB1Protocol,RequireSecuritySignature",
+        "script_body": (
+            "$cfg = Get-SmbServerConfiguration -ErrorAction SilentlyContinue\n"
+            "if (-not $cfg) { Write-Output 'SMB config check unavailable.'; exit 0 }\n"
+            "Write-Output ('SMB1=' + $cfg.EnableSMB1Protocol + ' SMB2=' + $cfg.EnableSMB2Protocol + ' RequireSigning=' + $cfg.RequireSecuritySignature)\n"
+            "if ($cfg.EnableSMB1Protocol) {\n"
+            "  try { Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force -ErrorAction Stop; Write-Output 'OK: Disabled SMBv1.' } catch { Write-Output 'ELEVATION_REQUIRED to disable SMBv1.' }\n"
+            "} else { Write-Output 'OK: SMBv1 is already disabled.' }\n"
+        ),
+    },
+    {
+        "slug": "win-persistence-temp-audit",
+        "title": "Audit Startup Persistence & Suspicious Temp Executables",
+        "description": "Inspects HKCU/HKLM Run keys, non-Microsoft scheduled tasks, and recent executables in %TEMP%.",
+        "target_os": "windows",
+        "shell_type": "powershell",
+        "category": "persistence",
+        "risk_level": "low",
+        "auto_safe": 1,
+        "rollback_hint": "Read-only forensic audit script; no files deleted.",
+        "verify_hint": "Compare Run keys & scheduled tasks against approved baseline.",
+        "script_body": (
+            "$runPaths = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run')\n"
+            "$count = 0\n"
+            "foreach ($rp in $runPaths) {\n"
+            "  if (Test-Path $rp) {\n"
+            "    $props = Get-ItemProperty $rp -ErrorAction SilentlyContinue\n"
+            "    if ($props) { $props.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' } | ForEach-Object { $count++; Write-Output ('RUN ' + $_.Name + ' = ' + $_.Value) } }\n"
+            "  }\n"
+            "}\n"
+            "$tempExes = @(Get-ChildItem -Path $env:TEMP -Filter *.exe -File -ErrorAction SilentlyContinue | Select-Object -First 15)\n"
+            "Write-Output ('SUMMARY: RunEntries=' + $count + ' TempExes=' + $tempExes.Count)\n"
+            "$tempExes | ForEach-Object { Write-Output ('TEMP_EXE ' + $_.Name + ' (' + $_.Length + 'B)') }\n"
+        ),
+    },
+    {
+        "slug": "win-bitlocker-compliance",
+        "title": "Check BitLocker Drive Encryption Compliance",
+        "description": "Reports BitLocker protection status and encryption percentage for fixed Windows volumes.",
+        "target_os": "windows",
+        "shell_type": "powershell",
+        "category": "compliance",
+        "risk_level": "low",
+        "auto_safe": 1,
+        "rollback_hint": "Read-only compliance audit.",
+        "verify_hint": "Get-BitLockerVolume | Select-Object MountPoint,ProtectionStatus,EncryptionPercentage",
+        "script_body": (
+            "$vols = Get-BitLockerVolume -ErrorAction SilentlyContinue\n"
+            "if (-not $vols) {\n"
+            "  Write-Output 'INFO: BitLocker cmdlet unavailable or requires Admin elevation.'\n"
+            "  exit 0\n"
+            "}\n"
+            "foreach ($v in $vols) { Write-Output ($v.MountPoint + ' Protection=' + $v.ProtectionStatus + ' Pct=' + $v.EncryptionPercentage + '%') }\n"
+        ),
+    },
+    {
+        "slug": "win-update-audit",
+        "title": "Audit Pending Windows & Winget Security Updates",
+        "description": "Checks available package upgrades via winget and reports pending Windows Update status.",
+        "target_os": "windows",
+        "shell_type": "powershell",
+        "category": "patching",
+        "risk_level": "low",
+        "auto_safe": 1,
+        "rollback_hint": "Read-only update check.",
+        "verify_hint": "winget upgrade",
+        "script_body": (
+            "$wg = Get-Command winget -ErrorAction SilentlyContinue\n"
+            "if ($wg) {\n"
+            "  $out = & $wg.Source upgrade --accept-source-agreements 2>$null | Select-Object -First 30\n"
+            "  $out | ForEach-Object { Write-Output $_ }\n"
+            "} else { Write-Output 'winget not installed on this host.' }\n"
+            "$au = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired' -ErrorAction SilentlyContinue\n"
+            "Write-Output ('RebootRequired=' + [bool]$au)\n"
+        ),
+    },
+    {
+        "slug": "win-dns-hosts-integrity",
+        "title": "Verify DNS Servers & Windows Hosts File Integrity",
+        "description": "Checks active DNS resolver settings and flags suspicious non-localhost redirects in the hosts file.",
+        "target_os": "windows",
+        "shell_type": "powershell",
+        "category": "dns",
+        "risk_level": "low",
+        "auto_safe": 1,
+        "rollback_hint": "Read-only DNS/hosts integrity check.",
+        "verify_hint": "Get-Content C:\\Windows\\System32\\drivers\\etc\\hosts",
+        "script_body": (
+            "$dns = Get-DnsClientServerAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.ServerAddresses.Count -gt 0 } | Select-Object -First 6\n"
+            "foreach ($d in $dns) { Write-Output ('DNS ' + $d.InterfaceAlias + ': ' + ($d.ServerAddresses -join ', ')) }\n"
+            "$hosts = Get-Content 'C:\\Windows\\System32\\drivers\\etc\\hosts' -ErrorAction SilentlyContinue | Where-Object { $_ -and -not $_.Trim().StartsWith('#') }\n"
+            "Write-Output ('HOSTS_ACTIVE_LINES=' + @($hosts).Count)\n"
+            "@($hosts) | Select-Object -First 20 | ForEach-Object { Write-Output ('HOST ' + $_) }\n"
+        ),
+    },
+    # ---- Linux (.sh) ----
+    {
+        "slug": "lnx-ufw-hardening",
+        "title": "Enforce UFW Default-Deny Firewall (SSH Allowed)",
+        "description": "Configures UFW with deny incoming, allow outgoing, allows OpenSSH, and enables firewall.",
+        "target_os": "linux",
+        "shell_type": "bash",
+        "category": "firewall",
+        "risk_level": "medium",
+        "auto_safe": 0,
+        "rollback_hint": "sudo ufw disable",
+        "verify_hint": "sudo ufw status verbose",
+        "script_body": (
+            "#!/usr/bin/env bash\nset -euo pipefail\n"
+            "if ! command -v ufw >/dev/null 2>&1; then echo 'UFW not installed (install via apt/dnf).'; exit 0; fi\n"
+            "ufw status verbose || true\n"
+            "if [ \"$(id -u)\" -eq 0 ]; then\n"
+            "  ufw default deny incoming\n  ufw default allow outgoing\n  ufw allow OpenSSH || ufw allow 22/tcp\n  ufw --force enable\n  echo 'OK: UFW enforced.'\n"
+            "else echo 'ELEVATION_REQUIRED: run as root to apply UFW rules.'; fi\n"
+        ),
+    },
+    {
+        "slug": "lnx-ssh-audit",
+        "title": "Audit OpenSSH Hardening Configuration",
+        "description": "Checks PermitRootLogin, PasswordAuthentication, PubkeyAuthentication, and X11Forwarding.",
+        "target_os": "linux",
+        "shell_type": "bash",
+        "category": "hardening",
+        "risk_level": "low",
+        "auto_safe": 1,
+        "rollback_hint": "Read-only audit.",
+        "verify_hint": "sshd -T | grep -E 'permitrootlogin|passwordauthentication|pubkeyauthentication'",
+        "script_body": (
+            "#!/usr/bin/env bash\nset -euo pipefail\n"
+            "if [ -f /etc/ssh/sshd_config ]; then\n"
+            "  grep -iE '^(PermitRootLogin|PasswordAuthentication|PubkeyAuthentication|X11Forwarding|MaxAuthTries)' /etc/ssh/sshd_config || echo 'All defaults active'\n"
+            "else echo 'No /etc/ssh/sshd_config found.'; fi\n"
+        ),
+    },
+    {
+        "slug": "lnx-security-updates",
+        "title": "Check & Apply Linux Security Upgrades",
+        "description": "Audits upgradable packages on Debian/Ubuntu (apt) or RHEL/Fedora (dnf).",
+        "target_os": "linux",
+        "shell_type": "bash",
+        "category": "patching",
+        "risk_level": "low",
+        "auto_safe": 1,
+        "rollback_hint": "Read-only check; review package changelog before full upgrade.",
+        "verify_hint": "apt list --upgradable",
+        "script_body": (
+            "#!/usr/bin/env bash\nset -euo pipefail\n"
+            "if command -v apt >/dev/null 2>&1; then\n"
+            "  apt list --upgradable 2>/dev/null | head -n 30\n"
+            "elif command -v dnf >/dev/null 2>&1; then\n"
+            "  dnf check-update 2>/dev/null | head -n 30 || true\n"
+            "else echo 'No supported package manager found.'; fi\n"
+        ),
+    },
+    {
+        "slug": "lnx-fail2ban-status",
+        "title": "Verify Fail2Ban Brute-Force Protection",
+        "description": "Checks whether Fail2Ban is installed, active, and protecting sshd.",
+        "target_os": "linux",
+        "shell_type": "bash",
+        "category": "ids",
+        "risk_level": "low",
+        "auto_safe": 1,
+        "rollback_hint": "Read-only service check.",
+        "verify_hint": "systemctl status fail2ban && fail2ban-client status",
+        "script_body": (
+            "#!/usr/bin/env bash\nset -euo pipefail\n"
+            "if command -v fail2ban-client >/dev/null 2>&1; then\n"
+            "  systemctl is-active fail2ban || true\n"
+            "  fail2ban-client status || true\n"
+            "else echo 'RECOMMEND: Install fail2ban to block SSH brute-force attacks.'; fi\n"
+        ),
+    },
+    {
+        "slug": "lnx-cron-suid-audit",
+        "title": "Audit Linux Cron Jobs & /etc/ld.so.preload",
+        "description": "Inspects crontabs, systemd timers, and ld.so.preload for rootkit or persistence indicators.",
+        "target_os": "linux",
+        "shell_type": "bash",
+        "category": "persistence",
+        "risk_level": "low",
+        "auto_safe": 1,
+        "rollback_hint": "Read-only audit.",
+        "verify_hint": "ls -la /etc/cron* /etc/ld.so.preload",
+        "script_body": (
+            "#!/usr/bin/env bash\nset -euo pipefail\n"
+            "echo '=== /etc/ld.so.preload ==='\n"
+            "if [ -f /etc/ld.so.preload ]; then cat /etc/ld.so.preload; else echo 'CLEAN (not present)'; fi\n"
+            "echo '=== /etc/cron.d ==='\nls -la /etc/cron.d 2>/dev/null || true\n"
+        ),
+    },
+    # ---- macOS (.sh) ----
+    {
+        "slug": "mac-firewall-stealth",
+        "title": "Verify macOS Application Firewall & Stealth Mode",
+        "description": "Audits ALF firewall state, stealth mode, Gatekeeper, and SIP status on macOS.",
+        "target_os": "macos",
+        "shell_type": "bash",
+        "category": "firewall",
+        "risk_level": "low",
+        "auto_safe": 1,
+        "rollback_hint": "socketfilterfw --setglobalstate on/off",
+        "verify_hint": "/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate",
+        "script_body": (
+            "#!/usr/bin/env bash\nset -euo pipefail\n"
+            "/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate || true\n"
+            "/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode || true\n"
+            "spctl --status || true\ncsrutil status || true\n"
+        ),
+    },
+    {
+        "slug": "mac-filevault-audit",
+        "title": "Check macOS FileVault Encryption & Software Updates",
+        "description": "Verifies FileVault disk encryption status and lists pending macOS updates.",
+        "target_os": "macos",
+        "shell_type": "bash",
+        "category": "compliance",
+        "risk_level": "low",
+        "auto_safe": 1,
+        "rollback_hint": "Read-only compliance check.",
+        "verify_hint": "fdesetup status",
+        "script_body": (
+            "#!/usr/bin/env bash\nset -euo pipefail\n"
+            "fdesetup status || true\n"
+            "softwareupdate --list 2>&1 | head -n 25 || true\n"
+        ),
+    },
+    {
+        "slug": "mac-launchagents-audit",
+        "title": "Audit macOS LaunchAgents & LaunchDaemons",
+        "description": "Lists third-party persistence entries inside user and system LaunchAgents folders.",
+        "target_os": "macos",
+        "shell_type": "bash",
+        "category": "persistence",
+        "risk_level": "low",
+        "auto_safe": 1,
+        "rollback_hint": "Read-only audit.",
+        "verify_hint": "ls -la ~/Library/LaunchAgents /Library/LaunchAgents",
+        "script_body": (
+            "#!/usr/bin/env bash\nset -euo pipefail\n"
+            "ls -la \"$HOME/Library/LaunchAgents\" 2>/dev/null || true\n"
+            "ls -la /Library/LaunchAgents 2>/dev/null || true\n"
+        ),
+    },
+    # ---- FreeBSD (.sh) ----
+    {
+        "slug": "bsd-pf-audit",
+        "title": "Audit FreeBSD / OPNsense PF Firewall Status",
+        "description": "Reports active Packet Filter status, loaded rules count, and listening TCP sockets.",
+        "target_os": "freebsd",
+        "shell_type": "sh",
+        "category": "firewall",
+        "risk_level": "low",
+        "auto_safe": 1,
+        "rollback_hint": "Read-only firewall audit.",
+        "verify_hint": "pfctl -s info",
+        "script_body": (
+            "#!/bin/sh\nset -e\n"
+            "pfctl -s info 2>/dev/null || echo 'PF status requires root.'\n"
+            "sockstat -4 -l 2>/dev/null | head -n 25 || true\n"
+        ),
+    },
+]
+
+BUILTIN_SOFTWARE_PACKAGES: list[dict[str, str]] = [
+    # Windows (winget)
+    {"name": "7-Zip", "vendor": "Igor Pavlov", "category": "utility", "target_os": "windows", "manager": "winget", "package_ref": "7zip.7zip", "version": "latest", "icon": "🗜️", "description": "Fast, open-source archive manager with AES-256 encryption."},
+    {"name": "Google Chrome", "vendor": "Google", "category": "browser", "target_os": "windows", "manager": "winget", "package_ref": "Google.Chrome", "version": "latest", "icon": "🌐", "description": "Enterprise-ready Chromium web browser with automatic security updates."},
+    {"name": "Mozilla Firefox", "vendor": "Mozilla", "category": "browser", "target_os": "windows", "manager": "winget", "package_ref": "Mozilla.Firefox", "version": "latest", "icon": "🦊", "description": "Privacy-focused open-source web browser."},
+    {"name": "Visual Studio Code", "vendor": "Microsoft", "category": "developer", "target_os": "windows", "manager": "winget", "package_ref": "Microsoft.VisualStudioCode", "version": "latest", "icon": "💻", "description": "Lightweight extensible code editor for developers and DevOps."},
+    {"name": "Git for Windows", "vendor": "Git Project", "category": "developer", "target_os": "windows", "manager": "winget", "package_ref": "Git.Git", "version": "latest", "icon": "🔀", "description": "Distributed version control CLI and Git Bash."},
+    {"name": "Python 3.12", "vendor": "Python Software Foundation", "category": "developer", "target_os": "windows", "manager": "winget", "package_ref": "Python.Python.3.12", "version": "3.12", "icon": "🐍", "description": "Cross-platform Python runtime and package tooling."},
+    {"name": "Tailscale", "vendor": "Tailscale Inc.", "category": "security", "target_os": "windows", "manager": "winget", "package_ref": "Tailscale.Tailscale", "version": "latest", "icon": "🔐", "description": "Zero-trust WireGuard mesh VPN for secure remote access."},
+    {"name": "Wireshark", "vendor": "Wireshark Foundation", "category": "security", "target_os": "windows", "manager": "winget", "package_ref": "WiresharkFoundation.Wireshark", "version": "latest", "icon": "🦈", "description": "Deep packet inspection and network protocol analyzer."},
+    {"name": "Notepad++", "vendor": "Don Ho", "category": "utility", "target_os": "windows", "manager": "winget", "package_ref": "Notepad++.Notepad++", "version": "latest", "icon": "📝", "description": "Fast source code and configuration file editor."},
+    {"name": "PowerShell 7", "vendor": "Microsoft", "category": "admin", "target_os": "windows", "manager": "winget", "package_ref": "Microsoft.PowerShell", "version": "7.x", "icon": "⚡", "description": "Modern cross-platform PowerShell automation engine."},
+    {"name": "Sysinternals Suite", "vendor": "Microsoft", "category": "security", "target_os": "windows", "manager": "winget", "package_ref": "Microsoft.Sysinternals.Suite", "version": "latest", "icon": "🛠️", "description": "Process Explorer, Autoruns, ProcMon, and incident response utilities."},
+    {"name": "Cloudflare WARP", "vendor": "Cloudflare", "category": "security", "target_os": "windows", "manager": "winget", "package_ref": "Cloudflare.Warp", "version": "latest", "icon": "☁️", "description": "Encrypted DNS and Zero Trust endpoint client."},
+    # Linux (apt)
+    {"name": "UFW Firewall", "vendor": "Canonical", "category": "security", "target_os": "linux", "manager": "apt", "package_ref": "ufw", "version": "latest", "icon": "🧱", "description": "Uncomplicated Firewall frontend for iptables/nftables."},
+    {"name": "Fail2Ban", "vendor": "Fail2Ban Team", "category": "security", "target_os": "linux", "manager": "apt", "package_ref": "fail2ban", "version": "latest", "icon": "🛡️", "description": "Automated intrusion prevention banning brute-force IPs."},
+    {"name": "ClamAV Scanner", "vendor": "Cisco Talos", "category": "security", "target_os": "linux", "manager": "apt", "package_ref": "clamav", "version": "latest", "icon": "🦠", "description": "Open-source antivirus engine for Linux file scanning."},
+    {"name": "htop Monitor", "vendor": "htop-dev", "category": "utility", "target_os": "linux", "manager": "apt", "package_ref": "htop", "version": "latest", "icon": "📊", "description": "Interactive process and system resource viewer."},
+    # macOS (brew)
+    {"name": "Visual Studio Code", "vendor": "Microsoft", "category": "developer", "target_os": "macos", "manager": "brew", "package_ref": "visual-studio-code", "version": "latest", "icon": "💻", "description": "Extensible code editor via Homebrew cask."},
+    {"name": "Google Chrome", "vendor": "Google", "category": "browser", "target_os": "macos", "manager": "brew", "package_ref": "google-chrome", "version": "latest", "icon": "🌐", "description": "Enterprise Chromium browser for macOS."},
+    {"name": "Tailscale", "vendor": "Tailscale Inc.", "category": "security", "target_os": "macos", "manager": "brew", "package_ref": "tailscale", "version": "latest", "icon": "🔐", "description": "Zero-trust WireGuard mesh VPN client."},
+    {"name": "Wireshark", "vendor": "Wireshark Foundation", "category": "security", "target_os": "macos", "manager": "brew", "package_ref": "wireshark", "version": "latest", "icon": "🦈", "description": "Network packet analyzer for security troubleshooting."},
+]
+
+
+def seed_org_remediations_and_software(conn: sqlite3.Connection, org_id: str) -> None:
+    """Idempotently seed built-in per-OS remediation scripts and Intune software catalog."""
+    now = utcnow()
+    existing_slugs = {
+        r["slug"]
+        for r in conn.execute("SELECT slug FROM remediation_scripts WHERE org_id = ?", (org_id,)).fetchall()
+    }
+    for s in BUILTIN_REMEDIATION_SCRIPTS:
+        if s["slug"] in existing_slugs:
+            continue
+        conn.execute(
+            """
+            INSERT INTO remediation_scripts (
+                id, org_id, slug, title, description, target_os, shell_type, category,
+                risk_level, auto_safe, script_body, script_sha256, rollback_hint,
+                verify_hint, source, run_count, success_count, created_by, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'builtin', 0, 0, 'system', ?, ?)
+            """,
+            (
+                new_id("scr"),
+                org_id,
+                s["slug"],
+                s["title"],
+                s["description"],
+                s["target_os"],
+                s["shell_type"],
+                s["category"],
+                s["risk_level"],
+                s["auto_safe"],
+                s["script_body"],
+                sha256_text(s["script_body"]),
+                s["rollback_hint"],
+                s["verify_hint"],
+                now,
+                now,
+            ),
+        )
+
+    existing_pkgs = {
+        (r["target_os"], r["manager"], r["package_ref"])
+        for r in conn.execute("SELECT target_os, manager, package_ref FROM software_packages WHERE org_id = ?", (org_id,)).fetchall()
+    }
+    for p in BUILTIN_SOFTWARE_PACKAGES:
+        key = (p["target_os"], p["manager"], p["package_ref"])
+        if key in existing_pkgs:
+            continue
+        conn.execute(
+            """
+            INSERT INTO software_packages (
+                id, org_id, name, vendor, category, target_os, manager,
+                package_ref, version, silent_args, description, icon, is_builtin, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, 1, ?)
+            """,
+            (
+                new_id("pkg"),
+                org_id,
+                p["name"],
+                p["vendor"],
+                p["category"],
+                p["target_os"],
+                p["manager"],
+                p["package_ref"],
+                p["version"],
+                p["description"],
+                p["icon"],
+                now,
+            ),
+        )
+
+
+def write_system_log(
+    org_id: str,
+    category: str,
+    level: str,
+    source: str,
+    message: str,
+    *,
+    endpoint_id: str | None = None,
+    hostname: str = "",
+    details: dict[str, Any] | None = None,
+    conn: sqlite3.Connection | None = None,
+) -> str:
+    """Persist a structured system log entry and stream it live via WebSocket."""
+    lid = new_id("log")
+    now = utcnow()
+    safe_level = level if level in ("debug", "info", "warn", "error", "critical") else "info"
+    payload = {
+        "id": lid,
+        "org_id": org_id,
+        "category": category[:40],
+        "level": safe_level,
+        "source": source[:60],
+        "endpoint_id": endpoint_id,
+        "hostname": hostname[:128],
+        "message": message[:500],
+        "details": details or {},
+        "created_at": now,
+    }
+    params = (
+        lid,
+        org_id,
+        payload["category"],
+        safe_level,
+        payload["source"],
+        endpoint_id,
+        payload["hostname"],
+        payload["message"],
+        json.dumps(details or {}),
+        now,
+    )
+    sql = (
+        "INSERT INTO system_logs (id, org_id, category, level, source, endpoint_id, hostname, message, details_json, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    )
+    if conn is not None:
+        conn.execute(sql, params)
+    else:
+        with db_conn() as c:
+            c.execute(sql, params)
+    try:
+        from server.ws_manager import ws_manager
+
+        ws_manager.publish_sync(org_id, "system_log", payload)
+    except Exception:
+        pass
+    return lid
 
 
 def write_audit(

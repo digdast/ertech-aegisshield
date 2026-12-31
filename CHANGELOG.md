@@ -2,6 +2,13 @@
 
 All notable changes to **ERTech AegisShield** follow Semantic Versioning.
 
+## [3.6.0] - 2026-12-31
+### Added
+- **Autonomous Remediation Agent (`FixForge-Remediation`, AI Team 3):** Continuously audits endpoints, threats, IDS alerts, and CVEs, recommends prioritized OS-specific fixes, generates SHA-256 verified remediation scripts (`.ps1` / `.sh`), dispatches auto-safe fixes, and verifies closure (`status='fixed'`, `verified_at`).
+- **Remediation Hub & OS Script Repository (`view-remediations`):** Pre-seeded with **17 real per-OS scripts** across Windows, Linux, macOS, and FreeBSD, plus custom CRUD, AI script generation (Ollama + safe deterministic fallback), preview/edit/deploy modal, and Overview **Security Recommendations & Auto-Fix** panel.
+- **Intune-Class MDM & Software Deployment (`view-software`):** Pre-seeded **20-app cross-OS catalog** (`winget`, `apt`, `brew`, `dnf`, HTTPS MSI), silent install/uninstall with strict package-ref injection guards, live **Installed Apps Inventory**, **BitLocker/Defender/Firewall/ASR/CFA Compliance Scorecard**, and **OS Updates Check/Upgrade**.
+- **Live Unified System & Event Logs (`view-logs`):** Real-time WebSocket-streaming log viewer merging MDM, remediations, software deployments, Intune checks, threats, IDS alerts, audit logs, and live activity progress with category/level/search filtering and JSON/TXT export.
+
 ## [3.5.2] - 2026-12-31
 ### Fixed & Improved
 - **Real-Time Endpoint Online/Offline Detection:** Added `ENDPOINT_OFFLINE_SEC` (90s) heartbeat staleness checks (`_enrich_endpoint_liveness`) across `/api/endpoints`, `/api/endpoints/{id}`, and `/api/overview` so disconnected endpoints accurately display `offline` instead of stale `online`/`at_risk`.

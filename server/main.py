@@ -15,7 +15,7 @@ from fastapi.templating import Jinja2Templates
 
 from server import config
 from server.ai_teams.scheduler import ai_scheduler_loop
-from server.api import agent_routes, ai_routes, assistant_routes, auth_routes, installer_routes, ransomware_routes, relay_routes, saas_routes, soc_routes, webshield_routes
+from server.api import agent_routes, ai_routes, assistant_routes, auth_routes, installer_routes, intune_routes, logs_routes, ransomware_routes, relay_routes, remediation_routes, saas_routes, soc_routes, webshield_routes
 from server.auth import authenticate_websocket
 from server.database import db_conn, init_db
 from server.scanners.ids_engine import ids_engine
@@ -99,6 +99,9 @@ app.include_router(saas_routes.router)
 app.include_router(soc_routes.router)
 app.include_router(webshield_routes.router)
 app.include_router(installer_routes.router)
+app.include_router(remediation_routes.router)
+app.include_router(intune_routes.router)
+app.include_router(logs_routes.router)
 
 
 @app.middleware("http")

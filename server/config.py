@@ -22,7 +22,7 @@ INSTALLERS_DIR = BASE_DIR / "installers"
 PACKAGES_DIR = BASE_DIR / "dist" / "packages"
 
 APP_NAME = "ERTech AegisShield"
-APP_VERSION = "3.5.2"
+APP_VERSION = "3.6.0"
 APP_RELEASE_DATE = os.getenv("AEGIS_RELEASE_DATE", "2026-12-31")
 ENDPOINT_OFFLINE_SEC = int(os.getenv("AEGIS_ENDPOINT_OFFLINE_SEC", "90"))
 GITHUB_REPO = os.getenv("AEGIS_GITHUB_REPO", "digdast/ertech-aegisshield")
@@ -35,6 +35,7 @@ WEBHOOK_ALLOW_PRIVATE = os.getenv("AEGIS_WEBHOOK_ALLOW_PRIVATE", "false").lower(
 AI_SCHEDULER_ENABLED = os.getenv("AEGIS_AI_SCHEDULER_ENABLED", "true").lower() in ("1", "true", "yes")
 AI_QA_INTERVAL_SEC = int(os.getenv("AEGIS_AI_QA_INTERVAL_SEC", "900"))
 AI_INTEL_INTERVAL_SEC = int(os.getenv("AEGIS_AI_INTEL_INTERVAL_SEC", "1800"))
+AI_REMEDIATION_INTERVAL_SEC = int(os.getenv("AEGIS_AI_REMEDIATION_INTERVAL_SEC", "600"))
 AI_OLLAMA_URL = os.getenv("AEGIS_OLLAMA_URL", "http://192.168.0.17:11434").rstrip("/")
 AI_OLLAMA_MODEL = os.getenv("AEGIS_OLLAMA_MODEL", "qwen3-coder:30b")
 ASSISTANT_OLLAMA_ENABLED = os.getenv("AEGIS_ASSISTANT_OLLAMA_ENABLED", "true").lower() in ("1", "true", "yes")
@@ -134,6 +135,13 @@ ALLOWED_MDM_ACTIONS = frozenset(
         "enable_asr_rules",
         "create_safe_snapshot",
         "restore_safe_snapshot",
+        "run_remediation_script",
+        "install_software",
+        "uninstall_software",
+        "list_installed_software",
+        "check_os_updates",
+        "install_os_updates",
+        "sync_intune_compliance",
     }
 )
 
