@@ -6,11 +6,12 @@
 
 <br/>
 
-[![Version](https://img.shields.io/badge/VERSION-v3.4.0-22c55e?style=for-the-badge&labelColor=05080f)](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.4.0)
-[![Release Date](https://img.shields.io/badge/RELEASED-2026--12--30-06b6d4?style=for-the-badge&labelColor=05080f)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/VERSION-v3.9.0-22c55e?style=for-the-badge&labelColor=05080f)](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.9.0)
+[![All Releases](https://img.shields.io/badge/RELEASES-14%20VERSIONS-06b6d4?style=for-the-badge&labelColor=05080f)](https://github.com/digdast/ertech-aegisshield/releases)
+[![Release Date](https://img.shields.io/badge/RELEASED-2026--12--31-06b6d4?style=for-the-badge&labelColor=05080f)](CHANGELOG.md)
 [![Live Site](https://img.shields.io/badge/LIVE-security.ertechlab.com-22c55e?style=for-the-badge&labelColor=05080f)](https://security.ertechlab.com)
 [![CI & Release](https://img.shields.io/github/actions/workflow/status/digdast/ertech-aegisshield/ci-release.yml?style=for-the-badge&label=CI%20%26%20RELEASE&labelColor=05080f&color=22c55e)](https://github.com/digdast/ertech-aegisshield/actions)
-[![Tests](https://img.shields.io/badge/PYTEST-32%2F32%20PASSING-22c55e?style=for-the-badge&labelColor=05080f)](tests/)
+[![Tests](https://img.shields.io/badge/PYTEST-46%2F46%20PASSING-22c55e?style=for-the-badge&labelColor=05080f)](tests/)
 [![Platforms](https://img.shields.io/badge/PLATFORMS-8%20OS%20TARGETS-06b6d4?style=for-the-badge&labelColor=05080f)](#all-os-1-click-install--clean-uninstall-matrix)
 [![Windows](https://img.shields.io/badge/WINDOWS-ZERO%20POPUPS-a78bfa?style=for-the-badge&labelColor=05080f)](#architecture-overview)
 [![License](https://img.shields.io/badge/LICENSE-MIT-94a3b8?style=for-the-badge&labelColor=05080f)](LICENSE)
@@ -18,10 +19,11 @@
 <br/>
 
 **[Live Portal](https://security.ertechlab.com)** &nbsp;·&nbsp;
-**[Downloads & Releases](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.4.0)** &nbsp;·&nbsp;
+**[All Releases (14)](https://github.com/digdast/ertech-aegisshield/releases)** &nbsp;·&nbsp;
+**[Changelog](CHANGELOG.md)** &nbsp;·&nbsp;
+**[Version History](#version-history--changelog)** &nbsp;·&nbsp;
 **[Architecture](#architecture-overview)** &nbsp;·&nbsp;
 **[Benchmarks & Graphs](#benchmarks--defense-telemetry)** &nbsp;·&nbsp;
-**[How It Works](#how-everything-works-interactive-diagrams)** &nbsp;·&nbsp;
 **[All-OS Install](#all-os-1-click-install--clean-uninstall-matrix)** &nbsp;·&nbsp;
 **[Build From Source](docs/BUILD_FROM_SOURCE.md)** &nbsp;·&nbsp;
 **[Wiki](https://security.ertechlab.com/wiki)**
@@ -253,6 +255,29 @@ AEGIS_AI_SCHEDULER_ENABLED=false python -m pytest -v
 pip install pyinstaller
 pyinstaller --onefile --noconsole --name aegis-agent agent/aegis_agent.py
 ```
+
+---
+
+## Version History & Changelog
+
+GitHub's sidebar only previews the **Latest** release (`v3.9.0`) by default — **all 14 versions** with full release notes and Git tags are available under **[GitHub Releases](https://github.com/digdast/ertech-aegisshield/releases)** and **[CHANGELOG.md](CHANGELOG.md)**:
+
+| Version | Date | Highlights |
+| :--- | :---: | :--- |
+| **[`v3.9.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.9.0)** *(Latest)* | 2026-12-31 | Executive SOC UI redesign (Light & Dark), single brand lockup, monochrome SVG nav icons, 6+ live interactive retina Canvas/SVG analytics charts (`/api/analytics/charts`) |
+| **[`v3.8.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.8.0)** | 2026-12-31 | Autonomous `SECOPS` & `SECADMIN` AI agents, 1-click Drive Fabric to 100%, before/after diff audit with lossless rollback & `/learn` Knowledge Brain (20 lessons) |
+| **[`v3.7.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.7.0)** | 2026-12-31 | Cloudflare Edge + L7 app WAF hardening, brute-force lockout, LXC 9003 `nftables` + SSH lockdown & live critical email alerts via Cloudflare Worker |
+| **[`v3.6.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.6.0)** | 2026-12-31 | Autonomous Remediation Agent (`FixForge`), 17 per-OS script repo, Intune-class software deployment (20 apps) & live WebSocket unified log viewer |
+| **[`v3.5.2`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.5.2)** | 2026-12-31 | Real-time endpoint offline staleness detection, 4s MDM polling with live progress streaming, 60× faster file scanning & persistent Windows Task startup |
+| **[`v3.5.1`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.5.1)** | 2026-12-30 | Permanent `_rust` DLL crash guard (`AegisAEAD` stdlib fallback), clean-env Windows Setup Wizard & bundled VC++/`abi3t` DLLs |
+| **[`v3.5.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.5.0)** | 2026-12-30 | Native OS MDM packaging (`.exe`, `.msi`, `.deb`, `.rpm`, `.pkg`), Byte quirky AI Security Guardian & standalone AegisShield brand crest |
+| **[`v3.4.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.4.0)** | 2026-12-31 | Easy MDM host Add/Remove modal, remote self-uninstall, macOS uninstaller, All-OS Download Hub, Build From Source guide & GitHub CI/CD |
+| **[`v3.3.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.3.0)** | 2026-12-30 | Universal instant hover descriptions, `Ctrl+K` Command Palette, 8s read cache & searchable 14-chapter Wiki (`/wiki`) |
+| **[`v3.2.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.2.0)** | 2026-12-30 | **AegisWebShield** malicious website blocking & scrape-immune safe unblocking synced live with Pi-hole v6, Technitium, AdGuard & NextDNS |
+| **[`v3.1.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.1.0)** | 2026-12-30 | **AegisRansomShield** 7-layer anti-ransomware defense (canary grid, entropy guard, sabotage kill-switch, CFA/ASR, AES-256-GCM snapshots, worm breaker) |
+| **[`v3.0.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v3.0.0)** | 2026-12-30 | Live Activity & Work Console, 2 Autonomous AI Teams (Hardening/QA + CISA KEV/OSV/Abuse.ch CVE scrapers) & `security.ertechlab.com` prod launch |
+| **[`v2.0.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v2.0.0)** | 2026-12-29 | Dual-mode Public Multi-Tenant SaaS + Self-Hosted Hub + NAT-traversing HMAC-SHA256 Private Network Relay Sensor |
+| **[`v1.0.0`](https://github.com/digdast/ertech-aegisshield/releases/tag/v1.0.0)** | 2026-12-29 | Initial release: FastAPI SOC/MDM console, multi-engine AV/YARA/ClamAV scanner, AES-256-GCM vault, built-in IDS + Suricata & Cross-VLAN scanner |
 
 ---
 

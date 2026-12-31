@@ -8,6 +8,7 @@ Reads the existing GitHub token from Windows Credential Manager strictly in memo
 
 from __future__ import annotations
 
+import argparse
 import base64
 import ctypes
 import json
@@ -89,8 +90,161 @@ def _gh_request(url: str, token: str, method: str = "GET", data: bytes | None = 
         return e.code, e.read()
 
 
+def _parse_changelog_chronological() -> list[dict[str, str]]:
+    """Parse all CHANGELOG.md entries and return them oldest -> newest."""
+    from scripts.build_release import parse_all_changelog_sections
+
+    sections = parse_all_changelog_sections()
+    return list(reversed(sections))
+
+
+def _build_historical_notes(repo_full: str, entry: dict[str, str], prev_ver: str | None) -> str:
+    ver = entry["version"].lstrip("v")
+    tag = f"v{ver}"
+    rel_date = entry["date"]
+    changes_md = entry["body"].strip()
+    compare_line = (
+        f"- **Full Diff:** https://github.com/{repo_full}/compare/v{prev_ver}...{tag}\n"
+        if prev_ver
+        else ""
+    )
+    sha_block = ""
+    sha_path = ROOT / "dist" / tag / "SHA256SUMS.txt"
+    if sha_path.exists():
+        lines = [ln.strip() for ln in sha_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        agent_line = next((ln for ln in lines if f"agent-v{ver}.zip" in ln), "")
+        if agent_line:
+            digest = agent_line.split()[0]
+            sha_block = f"- **Agent Bundle SHA-256 (`ertech-aegisshield-agent-v{ver}.zip`):** `{digest}`\n"
+    return (
+        f"# ERTech AegisShield {tag} ({rel_date})\n\n"
+        f"## What's Changed in {tag}\n\n"
+        f"{changes_md}\n\n"
+        f"---\n\n"
+        f"{compare_line}"
+        f"{sha_block}"
+        f"- **Live Portal:** https://security.ertechlab.com\n"
+        f"- **All Releases:** https://github.com/{repo_full}/releases\n"
+        f"- **Full Changelog:** https://github.com/{repo_full}/blob/main/CHANGELOG.md\n"
+        f"- **Build From Source:** https://github.com/{repo_full}/blob/main/docs/BUILD_FROM_SOURCE.md\n"
+    )
+
+
+def _ensure_local_tag(tag: str, fallback_commit: str) -> None:
+    check = run_hidden(["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}"], cwd=str(ROOT), capture_output=True, text=True)
+    if check.returncode == 0:
+        return
+    run_hidden(["git", "tag", "-a", tag, fallback_commit, "-m", f"ERTech AegisShield {tag}"], cwd=str(ROOT), capture_output=True, text=True)
+
+
+def sync_all_releases(token: str) -> int:
+    """Ensure every CHANGELOG.md version has a Git tag & rich GitHub Release (latest=current APP_VERSION)."""
+    repo_full = config.GITHUB_REPO
+    latest_ver = config.APP_VERSION.lstrip("v")
+    entries = _parse_changelog_chronological()
+    if not entries:
+        print("[ERROR] No versions found in CHANGELOG.md")
+        return 1
+
+    # Fetch remote tags first so we preserve exact commits for existing tags
+    basic = base64.b64encode(f"x-access-token:{token}".encode("utf-8")).decode("ascii")
+    extra_hdr = f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic}"
+    run_hidden(["git", "-c", extra_hdr, "fetch", "--tags"], cwd=str(ROOT), capture_output=True, text=True, timeout=60)
+
+    # Historical pre-git tags (v1.0.0..v3.3.0) anchor on the earliest commit in this repo
+    root_commit_proc = run_hidden(
+        ["git", "rev-list", "--max-parents=0", "HEAD"],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+    )
+    fallback_commit = (root_commit_proc.stdout.strip().splitlines() or ["HEAD"])[0]
+
+    for entry in entries:
+        _ensure_local_tag(f"v{entry['version'].lstrip('v')}", fallback_commit)
+
+    print(f"[*] Pushing all {len(entries)} tags to origin...")
+    push_tags = run_hidden(
+        ["git", "-c", extra_hdr, "push", "origin", "--tags"],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if push_tags.returncode != 0:
+        safe_err = push_tags.stderr.replace(token, "***").replace(basic, "***")
+        print(f"[ERROR] git push --tags failed: {safe_err}")
+        return 1
+
+    # Create or PATCH every release with its exact CHANGELOG.md notes
+    prev_ver: str | None = None
+    for entry in entries:
+        ver = entry["version"].lstrip("v")
+        tag = f"v{ver}"
+        is_latest = ver == latest_ver
+        notes = _build_historical_notes(repo_full, entry, prev_ver)
+        rel_status, rel_body = _gh_request(f"https://api.github.com/repos/{repo_full}/releases/tags/{tag}", token)
+        if rel_status == 404:
+            payload = {
+                "tag_name": tag,
+                "name": f"ERTech AegisShield {tag}",
+                "body": notes,
+                "draft": False,
+                "prerelease": False,
+                "make_latest": "true" if is_latest else "false",
+            }
+            c_status, c_body = _gh_request(
+                f"https://api.github.com/repos/{repo_full}/releases",
+                token,
+                method="POST",
+                data=json.dumps(payload).encode("utf-8"),
+            )
+            if c_status not in (200, 201):
+                print(f"[ERROR] Create release {tag} failed HTTP {c_status}: {c_body.decode(errors='ignore')}")
+                return 1
+            print(f"    Created {tag} (notes={len(notes):,} chars, latest={is_latest})")
+        elif rel_status == 200:
+            rel_obj = json.loads(rel_body.decode("utf-8"))
+            rid = rel_obj["id"]
+            payload = {
+                "name": f"ERTech AegisShield {tag}",
+                "body": notes,
+                "draft": False,
+                "prerelease": False,
+                "make_latest": "true" if is_latest else "false",
+            }
+            p_status, p_body = _gh_request(
+                f"https://api.github.com/repos/{repo_full}/releases/{rid}",
+                token,
+                method="PATCH",
+                data=json.dumps(payload).encode("utf-8"),
+            )
+            if p_status != 200:
+                print(f"[ERROR] Update release {tag} failed HTTP {p_status}: {p_body.decode(errors='ignore')}")
+                return 1
+            assets_count = len(rel_obj.get("assets", []))
+            print(f"    Updated {tag} (notes={len(notes):,} chars, assets={assets_count}, latest={is_latest})")
+        else:
+            print(f"[ERROR] Lookup release {tag} failed HTTP {rel_status}: {rel_body.decode(errors='ignore')}")
+            return 1
+        prev_ver = ver
+
+    print("=" * 60)
+    print(f"Synced {len(entries)} GitHub Releases (latest=v{latest_ver})")
+    print(f"All Releases: https://github.com/{repo_full}/releases")
+    print("=" * 60)
+    return 0
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Publish or sync ERTech AegisShield GitHub Releases")
+    parser.add_argument("--sync-all", action="store_true", help="Create/update all CHANGELOG.md tags & releases with real per-version notes")
+    args = parser.parse_args()
+
     token = _read_github_token()
+    if args.sync_all:
+        return sync_all_releases(token)
+
     repo_full = config.GITHUB_REPO
     repo_name = repo_full.split("/")[-1]
     tag = f"v{config.APP_VERSION}"
@@ -170,7 +324,7 @@ def main() -> int:
         return 1
     print(f"    Pushed main & tag {tag} OK.")
 
-    # 4. Create or reuse GitHub Release for tag
+    # 4. Create or update GitHub Release for tag
     notes = (dist_dir / "RELEASE_NOTES.md").read_text(encoding="utf-8") if (dist_dir / "RELEASE_NOTES.md").exists() else ""
     rel_status, rel_body = _gh_request(f"https://api.github.com/repos/{repo_full}/releases/tags/{tag}", token)
     if rel_status == 404:
@@ -182,12 +336,31 @@ def main() -> int:
             "body": notes,
             "draft": False,
             "prerelease": False,
+            "make_latest": "true",
         }
         rel_status, rel_body = _gh_request(f"https://api.github.com/repos/{repo_full}/releases", token, method="POST", data=json.dumps(rel_payload).encode("utf-8"))
         if rel_status not in (200, 201):
             print(f"[ERROR] Create release failed HTTP {rel_status}: {rel_body.decode(errors='ignore')}")
             return 1
-    elif rel_status != 200:
+    elif rel_status == 200:
+        existing_obj = json.loads(rel_body.decode("utf-8"))
+        rel_payload = {
+            "name": f"ERTech AegisShield {tag}",
+            "body": notes,
+            "draft": False,
+            "prerelease": False,
+            "make_latest": "true",
+        }
+        rel_status, rel_body = _gh_request(
+            f"https://api.github.com/repos/{repo_full}/releases/{existing_obj['id']}",
+            token,
+            method="PATCH",
+            data=json.dumps(rel_payload).encode("utf-8"),
+        )
+        if rel_status != 200:
+            print(f"[ERROR] Update release failed HTTP {rel_status}: {rel_body.decode(errors='ignore')}")
+            return 1
+    else:
         print(f"[ERROR] Fetch release failed HTTP {rel_status}: {rel_body.decode(errors='ignore')}")
         return 1
 

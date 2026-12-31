@@ -10,6 +10,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -58,14 +59,50 @@ async def _collect_artifacts(server_url: str) -> dict[str, bytes]:
         config.PUBLIC_URL = prev_public
 
 
+def parse_all_changelog_sections() -> list[dict[str, str]]:
+    """Parse all `## [version] - date` entries from CHANGELOG.md (newest first)."""
+    cl_path = ROOT / "CHANGELOG.md"
+    if not cl_path.exists():
+        return []
+    text = cl_path.read_text(encoding="utf-8")
+    pattern = re.compile(r"^## \[([^\]]+)\]\s*-\s*([^\r\n]+)\r?\n", re.MULTILINE)
+    matches = list(pattern.finditer(text))
+    sections: list[dict[str, str]] = []
+    for i, m in enumerate(matches):
+        ver = m.group(1).strip()
+        date = m.group(2).strip()
+        start = m.end()
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        body = text[start:end].strip()
+        sections.append({"version": ver, "date": date, "body": body})
+    return sections
+
+
+def extract_changelog_section(version: str) -> tuple[str, str]:
+    """Return (release_date, markdown_changes) for the requested version from CHANGELOG.md."""
+    clean = version.lstrip("v")
+    for sec in parse_all_changelog_sections():
+        if sec["version"].lstrip("v") == clean:
+            return sec["date"], sec["body"]
+    return config.APP_RELEASE_DATE, ""
+
+
 def _render_release_notes(version: str, server_url: str, hashes: dict[str, str]) -> str:
     agent_zip_name = f"ertech-aegisshield-agent-v{version}.zip"
     agent_sha = hashes.get(agent_zip_name, "")
-    return f"""# ERTech AegisShield v{version}
+    rel_date, changes_md = extract_changelog_section(version)
+    changes_block = (
+        f"## What's Changed in v{version}\n\n{changes_md}\n\n"
+        if changes_md
+        else f"## What's Changed in v{version}\n\nSee [CHANGELOG.md](https://github.com/{config.GITHUB_REPO}/blob/main/CHANGELOG.md) for full details.\n\n"
+    )
+    return f"""# ERTech AegisShield v{version} ({rel_date})
 
-Unified, zero-bloat Endpoint Security, GravityZone-style MDM, 7-Layer Anti-Ransomware Shield, Malicious Website & Multi-DNS Shield (Pi-hole v6 / Technitium / AdGuard / NextDNS), Built-In IDS, Cross-VLAN Scanner, NAT-Traversing Private Relays, and Autonomous AI Teams.
+{changes_block}---
 
 - **Live Website & Download Hub:** {server_url}/#install
+- **Full Changelog:** https://github.com/{config.GITHUB_REPO}/blob/main/CHANGELOG.md
+- **All Releases:** https://github.com/{config.GITHUB_REPO}/releases
 - **Build From Source Guide:** https://github.com/{config.GITHUB_REPO}/blob/main/docs/BUILD_FROM_SOURCE.md
 - **Agent Bundle SHA-256 (`{agent_zip_name}`):** `{agent_sha}`
 
