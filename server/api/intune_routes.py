@@ -161,6 +161,36 @@ async def delete_package(
     return {"ok": True, "deleted": pkg_id}
 
 
+def _normalize_os(raw: str | None) -> str:
+    s = (raw or "").strip().lower()
+    if "win" in s:
+        return "windows"
+    if "mac" in s or "darwin" in s:
+        return "macos"
+    if "bsd" in s:
+        return "freebsd"
+    if s:
+        return "linux"
+    return "unknown"
+
+
+def is_endpoint_os_compatible(ep_os_type: str, pkg_target_os: str, manager: str) -> tuple[bool, str]:
+    ep_os = _normalize_os(ep_os_type)
+    tgt_os = _normalize_os(pkg_target_os)
+    mgr = (manager or "").strip().lower()
+    labels = {"windows": "Windows", "linux": "Linux", "macos": "macOS", "freebsd": "FreeBSD", "unknown": "Unknown"}
+
+    if mgr in ("winget", "msi_url", "exe_url") and ep_os != "windows":
+        return False, f"requires Windows ({mgr}), endpoint runs {labels.get(ep_os, ep_os)}"
+    if mgr in ("apt", "dnf") and ep_os != "linux":
+        return False, f"requires Linux ({mgr}), endpoint runs {labels.get(ep_os, ep_os)}"
+    if mgr == "brew" and ep_os not in ("macos", "linux"):
+        return False, f"requires macOS/Linux ({mgr}), endpoint runs {labels.get(ep_os, ep_os)}"
+    if tgt_os != "unknown" and ep_os != "unknown" and tgt_os != ep_os:
+        return False, f"requires {labels.get(tgt_os, tgt_os)} ({mgr}), endpoint runs {labels.get(ep_os, ep_os)}"
+    return True, ""
+
+
 @router.post("/deploy", status_code=201)
 async def deploy_software_route(
     body: DeploySoftwareRequest,
@@ -169,6 +199,7 @@ async def deploy_software_route(
 ) -> dict[str, Any]:
     org_id = user["org_id"]
     pkg_id = body.package_id
+    pkg_target_os = ""
     if pkg_id:
         with db_conn() as conn:
             pkg = conn.execute("SELECT * FROM software_packages WHERE id = ? AND org_id = ?", (pkg_id, org_id)).fetchone()
@@ -177,6 +208,7 @@ async def deploy_software_route(
         name = pkg["name"]
         manager = pkg["manager"]
         pkg_ref = pkg["package_ref"]
+        pkg_target_os = pkg["target_os"]
         silent_args = body.silent_args or pkg["silent_args"]
     else:
         if not (body.manager and body.package_ref):
@@ -187,15 +219,26 @@ async def deploy_software_route(
             raise HTTPException(status_code=400, detail=str(exc))
         name = body.name or pkg_ref
         manager = body.manager
+        pkg_target_os = "windows" if manager in ("winget", "msi_url", "exe_url") else ("macos" if manager == "brew" else "linux")
         silent_args = body.silent_args
 
     action_cmd = "install_software" if body.action == "install" else "uninstall_software"
     now = utcnow()
     deployments = []
+    skipped_incompatible: list[dict[str, str]] = []
     with db_conn() as conn:
         for ep_id in body.endpoint_ids:
             ep = conn.execute("SELECT id, hostname, os_type FROM endpoints WHERE id = ? AND org_id = ?", (ep_id, org_id)).fetchone()
             if not ep:
+                continue
+            compat_ok, compat_reason = is_endpoint_os_compatible(ep["os_type"], pkg_target_os, manager)
+            if not compat_ok:
+                skipped_incompatible.append({
+                    "endpoint_id": ep_id,
+                    "hostname": ep["hostname"],
+                    "os_type": ep["os_type"],
+                    "reason": f"Cannot {body.action} '{name}' on {ep['hostname']}: {compat_reason}.",
+                })
                 continue
             cmd_id = new_id("cmd")
             dep_id = new_id("dep")
@@ -238,9 +281,14 @@ async def deploy_software_route(
             deployments.append({"id": dep_id, "command_id": cmd_id, "endpoint_id": ep_id, "hostname": ep["hostname"], "status": "pending"})
 
     if not deployments:
+        if skipped_incompatible:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{skipped_incompatible[0]['reason']} Select a compatible endpoint or package.",
+            )
         raise HTTPException(status_code=404, detail="No valid endpoints found")
     ws_manager.publish_sync(org_id, "software_deployment_updated", {"count": len(deployments), "package": name})
-    return {"ok": True, "deployed_count": len(deployments), "deployments": deployments}
+    return {"ok": True, "deployed_count": len(deployments), "deployments": deployments, "skipped_incompatible": skipped_incompatible}
 
 
 @router.get("/deployments")

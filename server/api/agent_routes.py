@@ -388,17 +388,28 @@ async def report_threat(
     if body.severity in ("critical", "high"):
         background_tasks.add_task(dispatch_org_webhooks, org_id, "threat_detected", payload)
         try:
-            from server.notifications.email_alerts import send_security_alert_async
+            from server.notifications.email_alerts import get_email_config, send_security_alert_async
 
-            send_security_alert_async(
-                org_id,
-                severity=body.severity,
-                category=f"threat:{body.category}",
-                title=body.title[:140],
-                details={"Engine": body.engine, "File": body.file_path, "Process": body.process_name, "Status": body.status, "Playbooks": ", ".join(pb_actions)},
-                hostname=agent["hostname"],
-                src_ip=agent.get("ip_address") or "",
-            )
+            ecfg = get_email_config(org_id, include_secrets=False)
+            if ecfg.get("alert_mode") == "post_remediation":
+                from server.ai_teams.aegis_fixer import trigger_auto_fix_and_notify_async
+
+                trigger_auto_fix_and_notify_async(org_id, trigger_reason=f"Threat: {body.title[:80]}")
+            else:
+                send_security_alert_async(
+                    org_id,
+                    severity=body.severity,
+                    category=f"threat:{body.category}",
+                    title=body.title[:140],
+                    details={"Engine": body.engine, "File": body.file_path, "Process": body.process_name, "Status": body.status, "Playbooks": ", ".join(pb_actions)},
+                    hostname=agent["hostname"],
+                    src_ip=agent.get("ip_address") or "",
+                    action_type="remediate_threat",
+                    action_label="Fix This Issue & Run Quick Scan",
+                    action_endpoint_id=ep_id,
+                    action_target_ref=tid,
+                    action_params={"threat_id": tid, "endpoint_id": ep_id},
+                )
         except Exception:
             pass
     return payload

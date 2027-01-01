@@ -119,6 +119,38 @@ def _find_winget() -> str | None:
     return None
 
 
+def check_manager_os_compatibility(manager: str, current_os: str | None = None) -> tuple[bool, str]:
+    """Verify package manager is supported on the current host OS before executing."""
+    mgr = (manager or "").strip().lower()
+    raw_os = (current_os or platform.system()).strip().lower()
+    if "win" in raw_os or raw_os == "nt":
+        host_os = "windows"
+    elif "darwin" in raw_os or "mac" in raw_os:
+        host_os = "macos"
+    elif "bsd" in raw_os:
+        host_os = "freebsd"
+    else:
+        host_os = "linux"
+
+    os_labels = {"windows": "Windows", "linux": "Linux", "macos": "macOS", "freebsd": "FreeBSD"}
+    mgr_os = {
+        "winget": ("windows",),
+        "msi_url": ("windows",),
+        "exe_url": ("windows",),
+        "apt": ("linux",),
+        "dnf": ("linux",),
+        "brew": ("macos", "linux"),
+    }
+    allowed = mgr_os.get(mgr)
+    if allowed and host_os not in allowed:
+        req = " / ".join(os_labels.get(x, x) for x in allowed)
+        return (
+            False,
+            f"Incompatible OS: '{mgr}' packages only run on {req}, but this endpoint runs {os_labels.get(host_os, host_os)}.",
+        )
+    return True, ""
+
+
 def deploy_software(
     manager: str,
     package_ref: str,
@@ -131,6 +163,15 @@ def deploy_software(
     label = package_name or package_ref
     if action not in ("install", "uninstall"):
         return {"ok": False, "error": f"Invalid software action: {action}"}
+    compat_ok, compat_msg = check_manager_os_compatibility(manager)
+    if not compat_ok:
+        return {
+            "ok": False,
+            "incompatible_os": True,
+            "manager": manager,
+            "error": compat_msg,
+            "summary": f"Cannot {action} {label}: {compat_msg}",
+        }
     try:
         ref = validate_package_ref(manager, package_ref)
     except ValueError as exc:
@@ -176,8 +217,12 @@ def deploy_software(
             }
 
         if manager == "apt":
+            apt_bin = shutil.which("apt-get")
+            if not apt_bin:
+                msg = f"Cannot {action} {label}: 'apt-get' is not installed on this host ({platform.system()})."
+                return {"ok": False, "incompatible_os": True, "manager": manager, "error": msg, "summary": msg}
             sub = "install" if action == "install" else "remove"
-            cmd = ["apt-get", sub, "-y", ref]
+            cmd = [apt_bin, sub, "-y", ref]
             proc = run_hidden(cmd, capture_output=True, text=True, timeout=timeout)
             out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()[:2000]
             ok = proc.returncode == 0
@@ -188,8 +233,12 @@ def deploy_software(
             }
 
         if manager == "dnf":
+            dnf_bin = shutil.which("dnf")
+            if not dnf_bin:
+                msg = f"Cannot {action} {label}: 'dnf' is not installed on this host ({platform.system()})."
+                return {"ok": False, "incompatible_os": True, "manager": manager, "error": msg, "summary": msg}
             sub = "install" if action == "install" else "remove"
-            cmd = ["dnf", sub, "-y", ref]
+            cmd = [dnf_bin, sub, "-y", ref]
             proc = run_hidden(cmd, capture_output=True, text=True, timeout=timeout)
             out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()[:2000]
             ok = proc.returncode == 0
@@ -200,8 +249,12 @@ def deploy_software(
             }
 
         if manager == "brew":
+            brew_bin = shutil.which("brew")
+            if not brew_bin:
+                msg = f"Cannot {action} {label}: Homebrew ('brew') is not installed on this host ({platform.system()})."
+                return {"ok": False, "incompatible_os": True, "manager": manager, "error": msg, "summary": msg}
             sub = "install" if action == "install" else "uninstall"
-            cmd = ["brew", sub, ref]
+            cmd = [brew_bin, sub, ref]
             proc = run_hidden(cmd, capture_output=True, text=True, timeout=timeout)
             out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()[:2000]
             ok = proc.returncode == 0

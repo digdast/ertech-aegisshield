@@ -689,7 +689,9 @@ CREATE TABLE IF NOT EXISTS email_alert_configs (
     smtp_password TEXT NOT NULL DEFAULT '',
     smtp_use_tls INTEGER NOT NULL DEFAULT 1,
     from_email TEXT NOT NULL DEFAULT 'alerts@ertechlab.com',
-    cooldown_sec INTEGER NOT NULL DEFAULT 120,
+    cooldown_sec INTEGER NOT NULL DEFAULT 1800,
+    alert_mode TEXT NOT NULL DEFAULT 'post_remediation',
+    max_per_hour INTEGER NOT NULL DEFAULT 4,
     updated_at TEXT NOT NULL,
     FOREIGN KEY(org_id) REFERENCES organizations(id) ON DELETE CASCADE
 );
@@ -751,6 +753,61 @@ CREATE TABLE IF NOT EXISTS agent_knowledge (
 CREATE INDEX IF NOT EXISTS idx_sec_actions_org ON sec_agent_actions(org_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_sec_actions_run ON sec_agent_actions(run_id);
 CREATE INDEX IF NOT EXISTS idx_agent_know_org ON agent_knowledge(org_id, domain);
+
+CREATE TABLE IF NOT EXISTS email_action_tokens (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    action_type TEXT NOT NULL,
+    action_label TEXT NOT NULL,
+    target_endpoint_id TEXT,
+    target_hostname TEXT NOT NULL DEFAULT '',
+    target_ref TEXT NOT NULL DEFAULT '',
+    params_json TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','executed','expired')),
+    result_summary TEXT NOT NULL DEFAULT '',
+    expires_at TEXT NOT NULL,
+    executed_at TEXT,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(org_id) REFERENCES organizations(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS email_alert_mutes (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    dedupe_key TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT '',
+    muted_until TEXT NOT NULL,
+    created_by TEXT NOT NULL DEFAULT 'email_button',
+    created_at TEXT NOT NULL,
+    UNIQUE(org_id, dedupe_key),
+    FOREIGN KEY(org_id) REFERENCES organizations(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS secdast_improvements (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    category TEXT NOT NULL,
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    source_name TEXT NOT NULL DEFAULT '',
+    source_url TEXT NOT NULL DEFAULT '',
+    learned_from_agents TEXT NOT NULL DEFAULT '',
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    qa_verified INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'applied' CHECK(status IN ('applied','rolled_back')),
+    github_synced INTEGER NOT NULL DEFAULT 0,
+    github_commit_sha TEXT NOT NULL DEFAULT '',
+    github_url TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    rolled_back_at TEXT,
+    FOREIGN KEY(org_id) REFERENCES organizations(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_tokens_org ON email_action_tokens(org_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_email_mutes_org ON email_alert_mutes(org_id, muted_until);
+CREATE INDEX IF NOT EXISTS idx_secdast_imp_org ON secdast_improvements(org_id, created_at DESC);
 """
 
 
@@ -1020,6 +1077,20 @@ def init_db() -> None:
                         (new_name, new_url, new_fmt, oid, old_url),
                     )
             seed_org_remediations_and_software(conn, oid)
+        # Safe v3.10.0 migration: anti-spam alert_mode & max_per_hour on email_alert_configs
+        ec_cols = {
+            r["name"]
+            for r in conn.execute("PRAGMA table_info(email_alert_configs)").fetchall()
+        }
+        migrated_alert_mode = False
+        if ec_cols and "alert_mode" not in ec_cols:
+            conn.execute("ALTER TABLE email_alert_configs ADD COLUMN alert_mode TEXT NOT NULL DEFAULT 'post_remediation'")
+            migrated_alert_mode = True
+        if ec_cols and "max_per_hour" not in ec_cols:
+            conn.execute("ALTER TABLE email_alert_configs ADD COLUMN max_per_hour INTEGER NOT NULL DEFAULT 4")
+        if migrated_alert_mode:
+            conn.execute("UPDATE email_alert_configs SET cooldown_sec = 1800, alert_mode = 'post_remediation' WHERE cooldown_sec <= 120")
+
         # Seed default Pi-hole v6 connector entry for bootstrap ERTechLab org (enabled once password configured)
         if org_row:
             has_dns = conn.execute(

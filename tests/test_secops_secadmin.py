@@ -55,7 +55,7 @@ def test_secops_secadmin_drive_100_rollback_and_learn(tmp_path):
             )
             ids_id = new_id("ids")
             conn.execute(
-                "INSERT INTO ids_events (id, org_id, source, signature_id, severity, category, src_ip, message, raw_json, action_taken, acknowledged, created_at) VALUES (?, ?, 'builtin_ids', 'SIG-SCAN', 'high', 'port_scan', '203.0.113.88', 'External port scan', '{}', 'alert', 0, ?)",
+                "INSERT INTO ids_events (id, org_id, source, signature_id, severity, category, src_ip, message, raw_json, action_taken, acknowledged, created_at) VALUES (?, ?, 'builtin_ids', 'SIG-SCAN', 'high', 'port_scan', '93.184.216.34', 'External port scan', '{}', 'alert', 0, ?)",
                 (ids_id, oid, now),
             )
             vuln_id = new_id("vul")
@@ -84,7 +84,7 @@ def test_secops_secadmin_drive_100_rollback_and_learn(tmp_path):
 
         # Verify external attacker IP got auto-blocked by SECOPS
         blocked = client.get("/api/blocked-ips").json()["blocked_ips"]
-        assert any(b["ip_address"] == "203.0.113.88" for b in blocked)
+        assert any(b["ip_address"] == "93.184.216.34" for b in blocked)
 
         # 4. Verify lossless 1-click Rollback of single action (CVE reopen) AND entire SECADMIN run
         actions = ov_after["actions"]

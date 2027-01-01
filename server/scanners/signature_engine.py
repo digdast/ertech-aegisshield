@@ -65,6 +65,24 @@ class SignatureEngine:
         for pat in bundle.get("patterns", []):
             flags = re.IGNORECASE if pat.get("case_insensitive", True) else 0
             compiled.append((pat, re.compile(pat["regex"], flags | re.DOTALL)))
+        # Merge validated dynamic rules synthesized by SECDAST autonomous developer agent
+        secdast_rules_path = config.DATA_DIR / "secdast_rules.json"
+        if secdast_rules_path.exists():
+            try:
+                extra = json.loads(secdast_rules_path.read_text(encoding="utf-8"))
+                seen_ids = {p.get("id") for p, _ in compiled}
+                for pat in extra.get("patterns", []) if isinstance(extra, dict) else []:
+                    pid = pat.get("id")
+                    if not pid or pid in seen_ids or not pat.get("regex"):
+                        continue
+                    try:
+                        flags = re.IGNORECASE if pat.get("case_insensitive", True) else 0
+                        compiled.append((pat, re.compile(pat["regex"], flags | re.DOTALL)))
+                        seen_ids.add(pid)
+                    except re.error:
+                        continue
+            except Exception:
+                pass
         self.patterns = compiled
 
     def export_bundle(self) -> dict[str, Any]:

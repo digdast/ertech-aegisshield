@@ -1307,10 +1307,12 @@ async function loadEmailAlertsSettings() {
       badge.textContent = c.enabled && configured ? `Active (${c.provider})` : (configured ? 'Disabled' : 'Not Configured');
     }
     if (document.getElementById('ea-recipient')) document.getElementById('ea-recipient').value = c.recipient_email || 'efrain.acetech@gmail.com';
+    if (document.getElementById('ea-mode')) document.getElementById('ea-mode').value = c.alert_mode || 'post_remediation';
     if (document.getElementById('ea-min-sev')) document.getElementById('ea-min-sev').value = c.min_severity || 'high';
     if (document.getElementById('ea-provider')) document.getElementById('ea-provider').value = c.provider || 'cloudflare_relay';
     if (document.getElementById('ea-enabled')) document.getElementById('ea-enabled').checked = Boolean(c.enabled);
-    if (document.getElementById('ea-cooldown')) document.getElementById('ea-cooldown').value = c.cooldown_sec ?? 120;
+    if (document.getElementById('ea-cooldown')) document.getElementById('ea-cooldown').value = c.cooldown_sec ?? 1800;
+    if (document.getElementById('ea-max-hour')) document.getElementById('ea-max-hour').value = c.max_per_hour ?? 4;
 
     if (histEl) {
       histEl.innerHTML = (history || []).length ? history.map(h =>
@@ -1335,9 +1337,11 @@ async function loadEmailAlertsSettings() {
           body: JSON.stringify({
             enabled: document.getElementById('ea-enabled').checked,
             recipient_email: document.getElementById('ea-recipient').value.trim(),
+            alert_mode: document.getElementById('ea-mode')?.value || 'post_remediation',
             min_severity: document.getElementById('ea-min-sev').value,
             provider: document.getElementById('ea-provider').value,
-            cooldown_sec: Number(document.getElementById('ea-cooldown').value) || 120,
+            cooldown_sec: Number(document.getElementById('ea-cooldown').value) || 1800,
+            max_per_hour: Number(document.getElementById('ea-max-hour')?.value) || 4,
           }),
         });
         showToast('Saved email alert settings');
@@ -2139,8 +2143,9 @@ window.loadSecAgents = async function (fresh = false) {
   const recsEl = document.getElementById('sa-recs-list');
   if (recsEl) {
     const recs = ov.recommendations || [];
-    recsEl.innerHTML = recs.length ? recs.map(r => `<div class="feed-item"><span><span class="badge badge-${esc(r.severity)}">${esc(r.severity)}</span> <strong style="margin-left:6px;">${esc(r.title)}</strong><div style="font-size:0.74rem;color:var(--muted);">${esc(r.description)}</div></span><button class="btn btn-sm" onclick="switchView('remediations')">Open</button></div>`).join('') : '<div class="feed-item"><span style="color:#86efac;">All clear — no open recommendations!</span></div>';
+    recsEl.innerHTML = recs.length ? recs.map(r => `<div class="feed-item"><span><span class="badge badge-${esc(r.severity)}">${esc(r.severity)}</span> <strong style="margin-left:6px;">${esc(r.title)}</strong><div style="font-size:0.74rem;color:var(--muted);">${esc(r.description)}</div></span><button class="btn btn-sm" onclick="switchView('remediations')">Open</button></div>`).join('') : '<div class="feed-item"><span style="color:var(--accent-text);">All clear — no open recommendations!</span></div>';
   }
+  loadSecdastOverview();
 
   const lForm = document.getElementById('sa-learn-form');
   if (lForm && !lForm.dataset.bound) {
@@ -2160,6 +2165,70 @@ window.loadSecAgents = async function (fresh = false) {
     });
   }
   loadSecAgentsKnowledge();
+};
+
+window.runAegisFixer = async function (sendEmail = true, forceEmail = false) {
+  setWorkDockOpen(true);
+  try {
+    showToast('AegisFixer fixing security issues first...');
+    const res = await api('/api/alerts/fixer/run', { method: 'POST', body: JSON.stringify({ send_email: sendEmail, force_email: forceEmail }) });
+    const em = res.email && res.email.ok ? ` · Resolution email sent!` : ` · Email: ${(res.email && res.email.reason) || 'skipped (zero spam)'}`;
+    showToast(`AegisFixer resolved ${res.fixed_count} issue(s) (Fabric ${res.fabric_after}%)${em}`);
+    loadSecAgents(true);
+  } catch (err) { showToast(err.message, true); }
+};
+
+window.loadSecdastOverview = async function () {
+  const tbody = document.getElementById('secdast-imp-tbody');
+  const badges = document.getElementById('secdast-badges');
+  if (!tbody && !badges) return;
+  try {
+    const sd = await api('/api/secdast/overview');
+    const st = sd.stats || {};
+    if (badges) {
+      badges.innerHTML = `
+        <span class="badge badge-ok">Applied: ${esc(st.total_applied)}</span>
+        <span class="badge badge-info">Live Rules: ${esc(st.signature_rules_active)}</span>
+        <span class="badge badge-muted">Scripts: ${esc(st.scripts_added)}</span>
+        <span class="badge badge-ok">GitHub Synced: ${esc(st.github_synced_count)}</span>
+      `;
+    }
+    const ghLink = document.getElementById('secdast-gh-link');
+    if (ghLink && sd.github_log_url) ghLink.href = sd.github_log_url;
+    if (tbody) {
+      const items = sd.improvements || [];
+      tbody.innerHTML = items.length ? items.map(it => `<tr>
+        <td><span class="badge badge-info">${esc(it.category)}</span></td>
+        <td><strong>${esc(it.title)}</strong><div style="font-size:0.73rem;color:var(--muted);">${esc(it.summary)}</div><div style="font-size:0.69rem;color:var(--dim);">${it.source_url ? `<a href="${esc(it.source_url)}" target="_blank">${esc(it.source_name || 'Source')}</a>` : esc(it.source_name)}</div></td>
+        <td style="font-size:0.75rem;color:var(--text-soft);">${esc(it.learned_from_agents || 'All Agents')}</td>
+        <td style="font-size:0.73rem;">${it.github_synced ? `<a href="${esc(it.github_url || sd.github_log_url)}" target="_blank" class="badge badge-ok">${esc(it.github_commit_sha || 'synced')}</a>` : '<span class="badge badge-muted">local</span>'}</td>
+        <td><span class="badge badge-${it.status === 'applied' ? 'ok' : 'warn'}">${esc(it.status)}</span></td>
+        <td>${it.status === 'applied' ? `<button class="btn btn-sm btn-danger" onclick="rollbackSecdast('${esc(it.id)}')">Rollback</button>` : '<span style="font-size:0.72rem;color:var(--dim);">Reverted</span>'}</td>
+      </tr>`).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px;">No SECDAST upgrades yet — click <strong>Run SECDAST &amp; Log to GitHub</strong>!</td></tr>';
+    }
+  } catch {}
+};
+
+window.runSecdastCycle = async function () {
+  setWorkDockOpen(true);
+  try {
+    showToast('SECDAST learning from agents, scraping advisories & applying upgrades...');
+    const res = await api('/api/secdast/run', { method: 'POST', body: JSON.stringify({ sync_github: true }) });
+    showToast(`SECDAST applied ${res.applied_count} upgrade(s), learned ${res.advisories_learned} advisory(ies)!`);
+    invalidatePrefix('/api/secdast', '/api/secagents', '/api/remediations');
+    loadSecdastOverview();
+    loadSecAgentsKnowledge();
+  } catch (err) { showToast(err.message, true); }
+};
+
+window.rollbackSecdast = async function (impId) {
+  if (!confirm('Roll back this SECDAST upgrade?')) return;
+  try {
+    await api(`/api/secdast/improvements/${encodeURIComponent(impId)}/rollback`, { method: 'POST' });
+    showToast('Rolled back SECDAST improvement');
+    invalidatePrefix('/api/secdast', '/api/remediations');
+    loadSecdastOverview();
+  } catch (err) { showToast(err.message, true); }
 };
 
 window.loadSecAgentsKnowledge = async function () {
@@ -2422,6 +2491,63 @@ window.deleteCustomScript = async function (sid) {
 /* ---------- Apps, Software Deployment & Intune MDM ---------- */
 let cachedIntuneEndpoints = [];
 let activeAppsList = [];
+let cachedSoftwarePackages = [];
+
+function normalizeHostOs(raw) {
+  const s = String(raw || '').toLowerCase();
+  if (s.includes('win')) return 'windows';
+  if (s.includes('mac') || s.includes('darwin')) return 'macos';
+  if (s.includes('bsd')) return 'freebsd';
+  return s ? 'linux' : 'unknown';
+}
+
+function isPkgCompatibleWithHost(pkg, host) {
+  if (!host) return { ok: true, reason: '' };
+  const hostOs = normalizeHostOs(host.os_type);
+  const pkgOs = normalizeHostOs(pkg.target_os);
+  const mgr = String(pkg.manager || '').toLowerCase();
+  if (['winget', 'msi_url', 'exe_url'].includes(mgr) && hostOs !== 'windows') {
+    return { ok: false, reason: `Requires Windows (${mgr}) — ${host.hostname} runs ${hostOs.toUpperCase()}` };
+  }
+  if (['apt', 'dnf'].includes(mgr) && hostOs !== 'linux') {
+    return { ok: false, reason: `Requires Linux (${mgr}) — ${host.hostname} runs ${hostOs.toUpperCase()}` };
+  }
+  if (mgr === 'brew' && !['macos', 'linux'].includes(hostOs)) {
+    return { ok: false, reason: `Requires macOS/Linux (${mgr}) — ${host.hostname} runs ${hostOs.toUpperCase()}` };
+  }
+  if (pkgOs !== 'unknown' && hostOs !== 'unknown' && pkgOs !== hostOs) {
+    return { ok: false, reason: `Requires ${pkgOs.toUpperCase()} (${mgr}) — ${host.hostname} runs ${hostOs.toUpperCase()}` };
+  }
+  return { ok: true, reason: '' };
+}
+
+window.renderSoftwareCatalog = function () {
+  const grid = document.getElementById('sw-catalog-grid');
+  if (!grid) return;
+  const targetId = document.getElementById('sw-target-host')?.value || '';
+  const host = cachedIntuneEndpoints.find(e => e.id === targetId) || null;
+  grid.innerHTML = cachedSoftwarePackages.map(p => {
+    const compat = isPkgCompatibleWithHost(p, host);
+    const osBadgeCls = p.target_os === 'windows' ? 'info' : (p.target_os === 'linux' ? 'ok' : 'muted');
+    return `
+    <div class="glass feature-card" style="display:flex; flex-direction:column; gap:8px; ${compat.ok ? '' : 'opacity:0.78; border-color:rgba(245,158,11,0.45);'}">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+        <span style="font-size:1.05rem;"><strong>${esc(p.name)}</strong></span>
+        <span style="display:flex; gap:4px; flex-shrink:0;">
+          <span class="badge badge-${osBadgeCls}">${esc(p.target_os)}</span>
+          <span class="badge badge-info">${esc(p.manager)}</span>
+        </span>
+      </div>
+      <div style="font-size:0.76rem; color:var(--muted);">${esc(p.description)}</div>
+      <div class="mono" style="font-size:0.7rem; color:var(--dim);">${esc(p.package_ref)}</div>
+      ${compat.ok ? '' : `<div style="font-size:0.72rem; color:var(--warn-text); background:rgba(245,158,11,0.10); border:1px solid rgba(245,158,11,0.32); border-radius:7px; padding:5px 8px;">${esc(compat.reason)}</div>`}
+      <div style="display:flex; gap:6px; margin-top:auto;">
+        <button class="btn btn-sm btn-primary" ${compat.ok ? '' : 'disabled'} title="${esc(compat.ok ? 'Silently install on selected host' : compat.reason)}" onclick="deploySoftwareApp('${esc(p.id)}','install')">Install</button>
+        <button class="btn btn-sm btn-danger" ${compat.ok ? '' : 'disabled'} title="${esc(compat.ok ? 'Silently uninstall from selected host' : compat.reason)}" onclick="deploySoftwareApp('${esc(p.id)}','uninstall')">Uninstall</button>
+      </div>
+    </div>`;
+  }).join('') || '<div style="color:var(--muted);">No packages match filter.</div>';
+};
 
 window.loadSoftwareIntune = async function (fresh = false) {
   if (fresh) invalidatePrefix('/api/intune');
@@ -2468,21 +2594,8 @@ window.loadSoftwareIntune = async function (fresh = false) {
     </tr>`;
   }).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">No endpoints enrolled yet.</td></tr>';
 
-  const pkgs = pkgsRes.packages || [];
-  document.getElementById('sw-catalog-grid').innerHTML = pkgs.map(p => `
-    <div class="glass feature-card" style="display:flex; flex-direction:column; gap:8px;">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <span style="font-size:1.3rem;">${esc(p.icon || '📦')} <strong>${esc(p.name)}</strong></span>
-        <span class="badge badge-info">${esc(p.manager)}</span>
-      </div>
-      <div style="font-size:0.76rem; color:var(--muted);">${esc(p.description)}</div>
-      <div class="mono" style="font-size:0.7rem; color:var(--dim);">${esc(p.target_os)} · ${esc(p.package_ref)}</div>
-      <div style="display:flex; gap:6px; margin-top:auto;">
-        <button class="btn btn-sm btn-primary" onclick="deploySoftwareApp('${esc(p.id)}','install')">Install</button>
-        <button class="btn btn-sm btn-danger" onclick="deploySoftwareApp('${esc(p.id)}','uninstall')">Uninstall</button>
-      </div>
-    </div>
-  `).join('') || '<div style="color:var(--muted);">No packages match filter.</div>';
+  cachedSoftwarePackages = pkgsRes.packages || [];
+  renderSoftwareCatalog();
 
   const deps = depRes.deployments || [];
   document.getElementById('sw-deployments-list').innerHTML = deps.length ? deps.map(d => `
@@ -2522,6 +2635,15 @@ window.loadSoftwareIntune = async function (fresh = false) {
 window.deploySoftwareApp = async function (packageId, action) {
   const epId = document.getElementById('sw-target-host')?.value;
   if (!epId) { showToast('Select a target endpoint first', true); return; }
+  const host = cachedIntuneEndpoints.find(e => e.id === epId);
+  const pkg = cachedSoftwarePackages.find(p => p.id === packageId);
+  if (host && pkg) {
+    const compat = isPkgCompatibleWithHost(pkg, host);
+    if (!compat.ok) {
+      showToast(`Cannot ${action} ${pkg.name}: ${compat.reason}`, true);
+      return;
+    }
+  }
   setWorkDockOpen(true);
   try {
     await api('/api/intune/deploy', { method: 'POST', body: JSON.stringify({ package_id: packageId, action, endpoint_ids: [epId] }) });

@@ -16,6 +16,8 @@ from server.ws_manager import ws_manager
 
 SEVERITY_ORDER = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 RISKY_C2_PORTS = frozenset({4444, 5555, 1337, 31337, 6667, 9001, 12345})
+# Normal persistent TLS/HTTP/DNS/NTP/Stratum pool ports never trigger periodic C2 beacon spam
+BENIGN_PERSISTENT_PORTS = frozenset({53, 80, 123, 443, 853, 3333, 8080, 8443, 14433, 14444})
 
 
 def _domain_entropy(label: str) -> float:
@@ -186,16 +188,27 @@ class IDSEngine:
         ws_manager.publish_sync(org_id, "ids_alert", event)
         if sev in ("critical", "high"):
             try:
-                from server.notifications.email_alerts import send_security_alert_async
+                from server.notifications.email_alerts import get_email_config, send_security_alert_async
 
-                send_security_alert_async(
-                    org_id,
-                    severity=sev,
-                    category=f"ids:{category}",
-                    title=message[:140],
-                    details={"Source": source, "Signature": signature_id, "Src IP": src_ip, "Dst IP": dst_ip, "Dst Port": dst_port, "Action": action_str},
-                    src_ip=src_ip,
-                )
+                ecfg = get_email_config(org_id, include_secrets=False)
+                if ecfg.get("alert_mode") == "post_remediation":
+                    from server.ai_teams.aegis_fixer import trigger_auto_fix_and_notify_async
+
+                    trigger_auto_fix_and_notify_async(org_id, trigger_reason=f"IDS {signature_id}: {message[:80]}")
+                else:
+                    send_security_alert_async(
+                        org_id,
+                        severity=sev,
+                        category=f"ids:{category}",
+                        title=message[:140],
+                        details={"Source": source, "Signature": signature_id, "Src IP": src_ip, "Dst IP": dst_ip, "Dst Port": dst_port, "Action": action_str},
+                        src_ip=src_ip,
+                        action_type="block_ip" if src_ip else "drive_fabric_100",
+                        action_label=f"Block {src_ip} & Remediate" if src_ip else "Fix This Issue Now",
+                        action_endpoint_id=endpoint_id,
+                        action_target_ref=src_ip,
+                        action_params={"ip_address": src_ip, "ids_event_id": event_id},
+                    )
             except Exception:
                 pass
         return event
@@ -384,9 +397,9 @@ class IDSEngine:
                         )
                     )
 
-        # 4. Periodic C2 Beaconing detector (external destinations)
+        # 4. Periodic C2 Beaconing detector (external non-standard ports only; skip normal HTTPS/Stratum heartbeats)
         beacon_rule = self._get_rule(org_id, "c2_beacon")
-        if beacon_rule and endpoint_id and dst_ip and not _is_private(dst_ip):
+        if beacon_rule and endpoint_id and dst_ip and not _is_private(dst_ip) and int(dst_port) not in BENIGN_PERSISTENT_PORTS:
             min_conns = int(beacon_rule["config"].get("min_connections", 6))
             max_cv = float(beacon_rule["config"].get("max_cv", 0.15))
             with self._lock:

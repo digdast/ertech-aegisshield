@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from server import config
 from server.auth import brute_force_guard, rate_limiter
-from server.database import init_db, set_db_path
+from server.database import db_conn, init_db, set_db_path
 from server.main import app
 from server.notifications import email_alerts
 
@@ -122,7 +122,9 @@ def test_email_alerts_config_redaction_and_delivery(tmp_path, monkeypatch):
         assert hs["email_active"] is True
         assert len(hs["checks"]) >= 6
 
-        # Cooldown deduplication suppresses duplicate non-forced alert
+        # Cooldown deduplication suppresses duplicate non-forced alert (test in legacy immediate mode)
+        with db_conn() as conn:
+            conn.execute("UPDATE email_alert_configs SET alert_mode = 'all_above_min', cooldown_sec = 1800 WHERE org_id = ?", (cfg["org_id"],))
         with email_alerts._cooldown_lock:
             email_alerts._cooldown_map.clear()
         first = email_alerts.send_security_alert_email(cfg["org_id"], severity="critical", category="test", title="Dup Alert")

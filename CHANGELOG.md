@@ -2,6 +2,18 @@
 
 All notable changes to **ERTech AegisShield** follow Semantic Versioning.
 
+## [3.10.0] - 2027-01-01
+### Added & Fixed
+- **Zero-Spam Email Engine + `AegisFixer` Auto-Fix-First Agent (`server/ai_teams/aegis_fixer.py`):**
+  - Eliminated inbox alert spam by ignoring normal persistent HTTPS/Stratum ports (`443`, `3333`, etc.) in `c2_beacon` (`SID 9001004`), adding normalized dedupe keys (`\d+` & IPs collapsed), persistent SQLite cooldown (`1800s` default), hourly send caps (`max_per_hour = 4`), 1-click 24h mutes (`email_alert_mutes`), and local Windows dev-server duplicate suppression.
+  - Added **`AegisFixer`** (`alert_mode = 'post_remediation'` default): automatically fixes active security issues FIRST (via `SECOPS`, `SECADMIN`, and `FixForge`), then sends **one** clean consolidated `"Security Issue(s) Fixed"` email — zero spam when nothing changed.
+- **1-Click `"Fix This Issue"` & `"Mute 24h"` Email Buttons (`/alerts/remediate/{token}`, `/alerts/mute/{token}`):**
+  - Every alert/resolution email includes a cryptographically random, single-use 24h action link (`email_action_tokens`, SHA-256 hashed) with a prefetch-safe confirmation card that dispatches the real remediation or rollback command without requiring login.
+- **Software & Application Catalog OS Compatibility Guard (Fixed Fail2Ban on Windows):**
+  - Added 3-layer OS enforcement across `agent/intune_ops.py` (pre-checks manager binary & OS before invoking subprocess — eliminates `[WinError 2]`), `POST /api/intune/deploy` (HTTP `400` with explicit OS requirement), and the Dashboard UI (OS badge, amber incompatibility banner, and disabled buttons when target host OS mismatches). Verified all 31 inline `dashboard.html` event handlers resolve cleanly.
+- **`SECDAST` Autonomous Developer & Continuous Improvement Agent (`server/ai_teams/secdast_agent.py`):**
+  - Learns from every AegisShield agent (`SECOPS`, `SECADMIN`, `AegisFixer`, `FixForge`, `Sentinel-AST`, `Forge-QA`, `ThreatIntel`), scrapes emerging advisories (GitHub Security Advisories API), validates & hot-reloads new live detection rules (`data/secdast_rules.json`), OS remediation scripts, and knowledge playbooks with 1-click rollback, and logs all upgrades to GitHub (`docs/SECDAST_IMPROVEMENTS.md`).
+
 ## [3.9.1] - 2026-12-31
 ### Fixed & Added
 - **Authorized Bitcoin & Crypto Miner Allowlist (`agent/miner_allowlist.py`):**

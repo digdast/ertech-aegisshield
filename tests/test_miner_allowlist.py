@@ -201,4 +201,4 @@ def test_server_threat_endpoint_ignores_authorized_miner_keeps_ransomware(tmp_pa
         )
         assert r2.status_code == 201 and r2.json().get("ignored") is not True
         assert client.get("/api/overview").json()["kpis"]["active_threats"] == 1
-        assert client.get("/healthz").json()["version"] == "3.9.1"
+        assert client.get("/healthz").json()["version"] == config.APP_VERSION

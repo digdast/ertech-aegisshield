@@ -7,10 +7,13 @@ import time
 from typing import Any
 
 from server import config
+from server.ai_teams.aegis_fixer import run_aegis_fixer
 from server.ai_teams.hardening_qa_team import run_security_audit
 from server.ai_teams.remediation_agent import run_remediation_agent
+from server.ai_teams.secdast_agent import run_secdast_cycle
 from server.ai_teams.secops_secadmin import run_secadmin_agent, run_secops_agent
 from server.ai_teams.threat_intel_team import run_threat_intel_scrape
+from server.database import db_conn, utcnow
 
 _state: dict[str, Any] = {
     "running": False,
@@ -18,10 +21,14 @@ _state: dict[str, Any] = {
     "last_intel_at": None,
     "last_remediation_at": None,
     "last_secagents_at": None,
+    "last_fixer_at": None,
+    "last_secdast_at": None,
     "last_audit_mono": 0.0,
     "last_intel_mono": 0.0,
     "last_remediation_mono": 0.0,
     "last_secagents_mono": 0.0,
+    "last_fixer_mono": 0.0,
+    "last_secdast_mono": 0.0,
 }
 
 
@@ -94,6 +101,22 @@ async def ai_scheduler_loop() -> None:
                     except Exception:
                         pass
                     _state["last_secagents_mono"] = time.monotonic()
+
+                if _state["last_fixer_mono"] == 0.0 or (now_m - _state["last_fixer_mono"]) >= config.AI_FIXER_INTERVAL_SEC:
+                    try:
+                        await asyncio.to_thread(run_aegis_fixer, org_id, send_email=True, triggered_by="AegisFixer-scheduler")
+                        _state["last_fixer_at"] = utcnow()
+                    except Exception:
+                        pass
+                    _state["last_fixer_mono"] = time.monotonic()
+
+                if _state["last_secdast_mono"] == 0.0 or (now_m - _state["last_secdast_mono"]) >= config.AI_SECDAST_INTERVAL_SEC:
+                    try:
+                        await asyncio.to_thread(run_secdast_cycle, org_id, sync_github=True, actor="SECDAST-scheduler")
+                        _state["last_secdast_at"] = utcnow()
+                    except Exception:
+                        pass
+                    _state["last_secdast_mono"] = time.monotonic()
 
             await asyncio.sleep(30.0)
     finally:
